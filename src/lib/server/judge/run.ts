@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { complete, extractJson, LlmUnavailable, type ChatMessage } from '../llm/provider';
+import { complete, extractJson, LlmUnavailable, type ChatMessage, type Role } from '../llm/provider';
 import { db, schema } from '../db';
 import { newId } from '$lib/core/ids';
 import { localDate } from '$lib/server/dates';
@@ -116,7 +116,7 @@ export async function check<T extends z.ZodTypeAny>(
 	sch: T,
 	system: string,
 	user: unknown,
-	opts: { attemptId?: string; think?: boolean; role?: 'fast' | 'judge'; maxTokens?: number; feature?: string; keepRaw?: boolean } = {}
+	opts: { attemptId?: string; think?: boolean; role?: Role; maxTokens?: number; feature?: string; keepRaw?: boolean } = {}
 ): Promise<z.infer<T> | null> {
 	if (!featureEnabled(opts.feature ?? name)) return null;
 	const messages: ChatMessage[] = [

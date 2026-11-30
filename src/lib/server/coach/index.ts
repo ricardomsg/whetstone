@@ -113,7 +113,7 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 				ownText: own.items,
 				candidateWords: words.map((w) => ({ id: w.id, lang: w.lang, word: w.target }))
 			},
-			{ role: 'judge', think: true, maxTokens: 10000, keepRaw: false }
+			{ role: 'coach', think: true, maxTokens: 16000, keepRaw: false }
 		);
 		if (!r) return { status: 'failed', day, forDate };
 		const offered = new Map(words.map((w) => [w.id, w.lang as string]));
@@ -153,7 +153,7 @@ function render(forDate: string, day: string, r: z.infer<typeof Review>, steps: 
 		out.push('');
 	}
 	if (r.words.length) out.push('## Words to try', '', ...r.words.slice(0, 5).map((w) => `- **${one(w.word)}**: ${one(w.meaning)}${w.instead_of && isQuoteFrom(w.instead_of, texts, 2) ? ` Instead of "${one(w.instead_of)}".` : ''}${w.example ? ` *${one(w.example)}*` : ''}`), '');
-	out.push('## What it read', '', `Your training and ${read} from ${day}, ${forDate === day ? 'so far' : '05:00 to 05:00'}.${own.dropped ? ` ${own.dropped} messages were left out as pasted, written by an agent or too short.` : ''}${own.truncated ? ' The day was longer than the limit, so part of it was left out.' : ''}${own.unreadable ? ` ${own.unreadable} collected files could not be read.` : ''}`);
+	out.push('## What it read', '', `Your training and ${read} from ${day}, ${forDate === day ? 'so far' : '05:00 to 05:00'}.${own.dropped ? ` ${own.dropped} messages were left out as pasted, written by an agent or too short.` : ''}${own.truncated ? ' The day was longer than the limit, so part of it was left out.' : ''}${own.unreadable ? ` ${own.unreadable} collected files could not be read.` : ''} Read by ${env.modelCoach}.`);
 	return out.join('\n') + '\n' + stepsBlock(steps);
 }
 

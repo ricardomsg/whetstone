@@ -33,8 +33,11 @@ export const env = {
 	ollamaBase: e.WS_OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434/v1',
 	modelFast: e.WS_MODEL_FAST ?? 'deepseek-flash',
 	modelJudge: e.WS_MODEL_JUDGE ?? 'deepseek-flash',
+	// The nightly coach: one call a day, so it can run on a stronger model. Falls back to the judge model and its price.
+	modelCoach: e.WS_MODEL_COACH || e.WS_MODEL_JUDGE || 'deepseek-flash',
 	// USD per million tokens, "in/out", for the cost log. Set these to your provider's current prices.
 	priceFast: e.WS_PRICE_FAST ?? '0.22/0.66',
 	priceJudge: e.WS_PRICE_JUDGE ?? '0.22/0.66',
+	priceCoach: e.WS_PRICE_COACH || e.WS_PRICE_JUDGE || '0.22/0.66',
 	timezone: e.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone
 };

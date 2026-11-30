@@ -6,8 +6,12 @@ export interface ChatMessage {
 	content: string;
 }
 
+export type Role = 'fast' | 'judge' | 'coach';
+
+const modelFor = (role: Role) => ({ fast: env.modelFast, judge: env.modelJudge, coach: env.modelCoach })[role];
+
 export interface CompleteRequest {
-	role: 'fast' | 'judge';
+	role: Role;
 	messages: ChatMessage[];
 	json?: boolean;
 	temperature?: number;
@@ -28,8 +32,8 @@ export interface CompleteResult {
 
 export class LlmUnavailable extends Error {}
 
-function price(role: 'fast' | 'judge'): [number, number] {
-	const [i, o] = (role === 'fast' ? env.priceFast : env.priceJudge).split('/').map(Number);
+function price(role: Role): [number, number] {
+	const [i, o] = { fast: env.priceFast, judge: env.priceJudge, coach: env.priceCoach }[role].split('/').map(Number);
 	return [i || 0, o || 0];
 }
 
@@ -71,7 +75,7 @@ async function anthropic(model: string, req: CompleteRequest) {
 	if (claude5) {
 		if (req.think) body.thinking = { type: 'adaptive' };
 		else if (model.startsWith('claude-haiku-')) body.thinking = { type: 'disabled' };
-		body.output_config = { effort: req.think ? 'medium' : 'low' };
+		body.output_config = { effort: req.role === 'coach' ? 'high' : req.think ? 'medium' : 'low' };
 	} else {
 		body.temperature = req.temperature ?? 0.1;
 	}
@@ -84,10 +88,13 @@ async function anthropic(model: string, req: CompleteRequest) {
 			...(env.anthropicWorkspaceId ? { 'anthropic-workspace-id': env.anthropicWorkspaceId } : {})
 		},
 		body: JSON.stringify(body),
-		signal: AbortSignal.timeout(120_000)
+		// the coach thinks longest; Node's own fetch gives up at 300 s
+		signal: AbortSignal.timeout(req.role === 'coach' ? 285_000 : 120_000)
 	});
 	if (!res.ok) throw new Error(`anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`);
 	const d: any = await res.json();
+	// A refusal will be refused again, so it ends the call instead of being retried as an unreadable reply.
+	if (d.stop_reason === 'refusal') throw new LlmUnavailable(`${model} declined the request`);
 	return {
 		text: (d.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join(''),
 		tokensIn: d.usage?.input_tokens ?? 0,
@@ -97,7 +104,7 @@ async function anthropic(model: string, req: CompleteRequest) {
 }
 
 export async function complete(req: CompleteRequest): Promise<CompleteResult> {
-	const model = req.role === 'fast' ? env.modelFast : env.modelJudge;
+	const model = modelFor(req.role);
 	const promptHash = hashPrompt(req.messages, model);
 	let r: { text: string; tokensIn: number; tokensOut: number; model: string };
 	switch (env.provider) {

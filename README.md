@@ -86,7 +86,8 @@ Without the lexicon the app still runs, but frequency-based features have less d
 | `WS_DEEPSEEK_API_KEY`, `WS_DEEPSEEK_BASE_URL` | DeepSeek key and base URL |
 | `WS_OLLAMA_BASE_URL` | Ollama's OpenAI-compatible URL |
 | `WS_MODEL_FAST`, `WS_MODEL_JUDGE` | Model ids for quick checks and rubric grading. Set them for any provider other than DeepSeek |
-| `WS_PRICE_FAST`, `WS_PRICE_JUDGE` | USD per million tokens, `in/out`, for the cost log |
+| `WS_MODEL_COACH` | Model id for the nightly coach. Defaults to the judge model |
+| `WS_PRICE_FAST`, `WS_PRICE_JUDGE`, `WS_PRICE_COACH` | USD per million tokens, `in/out`, for the cost log. Set the coach's with its model |
 | `WS_DATA_DIR` | Database folder |
 | `WS_PORT`, `WS_ORIGIN`, `TZ`, `WS_UID`, `WS_GID` | Docker: local port, public URL, time zone and data owner |
 | `WS_DISPLAY_NAME` | Optional name for the home screen greeting |

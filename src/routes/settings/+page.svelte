@@ -26,7 +26,7 @@
 	</div>
 	<div class="panel">
 		<h2 style="margin-top:0">What goes to a model</h2>
-		<p class="muted small">Provider: <b>{data.provider.name}</b> · fast model {data.provider.fast} · judge model {data.provider.judge}. When a provider is enabled, every feature switched on below can send what it lists. Nothing else leaves this server.</p>
+		<p class="muted small">Provider: <b>{data.provider.name}</b> · fast model {data.provider.fast} · judge model {data.provider.judge} · coach model {data.provider.coach}. When a provider is enabled, every feature switched on below can send what it lists. Nothing else leaves this server.</p>
 		<table class="small">
 			<thead><tr><th>On</th><th>Feature</th><th>Sends</th></tr></thead>
 			<tbody>{#each Object.entries(data.features) as [k, f]}<tr><td><input type="checkbox" name="llm-{k}" checked={s.llm[k]} style="width:auto;min-height:0" aria-label={f.label} /></td><td>{f.label}{#if f.work} <span class="tag warn">work content</span>{/if}</td><td class="muted">{f.sends}</td></tr>{/each}</tbody>

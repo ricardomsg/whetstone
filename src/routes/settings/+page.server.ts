@@ -10,7 +10,7 @@ export const load = ({ locals, cookies }) => ({
 	hasSession: validSession(cookies.get(COOKIE)),
 	s: getSettings(),
 	features: LLM_FEATURES,
-	provider: { name: env.provider, fast: env.modelFast, judge: env.modelJudge },
+	provider: { name: env.provider, fast: env.modelFast, judge: env.modelJudge, coach: env.modelCoach },
 	spend: llmSpend(30),
 	tokenSet: !!env.apiToken,
 	transcripts: env.claudeProjectsDir,

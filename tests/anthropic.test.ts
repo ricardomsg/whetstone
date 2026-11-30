@@ -7,12 +7,14 @@ vi.mock('../src/lib/server/env', () => ({
 		anthropicWorkspaceId: 'test-workspace',
 		modelFast: 'claude-haiku-5-5',
 		modelJudge: 'claude-haiku-5-5',
+		modelCoach: 'claude-opus-5-5',
 		priceFast: '0.1/0.5',
-		priceJudge: '0.1/0.5'
+		priceJudge: '0.1/0.5',
+		priceCoach: '4/20'
 	}
 }));
 
-import { complete } from '../src/lib/server/llm/provider';
+import { complete, LlmUnavailable } from '../src/lib/server/llm/provider';
 import { env } from '../src/lib/server/env';
 
 afterEach(() => {
@@ -42,6 +44,20 @@ describe('Anthropic request compatibility', () => {
 		expect(fetchMock.mock.calls[0][1].headers['anthropic-workspace-id']).toBe('test-workspace');
 		expect(result.text).toBe('{"ok":true}');
 		expect(result.costUsd).toBeCloseTo(0.00002);
+	});
+
+	it('the coach runs on its own model, at its own price and a higher effort', async () => {
+		const fetchMock = mockReply();
+		const r = await complete({ role: 'coach', messages: [{ role: 'user', content: 'Review a day.' }], think: true, maxTokens: 16000 });
+		const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+		expect(body).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 16000, thinking: { type: 'adaptive' }, output_config: { effort: 'high' } });
+		expect(body).not.toHaveProperty('temperature');
+		expect(r.costUsd).toBeCloseTo((100 * 4 + 20 * 20) / 1e6);
+	});
+
+	it('a refusal ends the call instead of being retried', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ stop_reason: 'refusal', content: [] }), { status: 200 })));
+		await expect(complete({ role: 'coach', messages: [{ role: 'user', content: 'x' }] })).rejects.toBeInstanceOf(LlmUnavailable);
 	});
 
 	it('grading uses adaptive thinking and leaves enough room for reasoning', async () => {
