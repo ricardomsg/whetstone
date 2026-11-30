@@ -111,6 +111,12 @@ export function chooseItem(
 	}).item;
 }
 
+/** Practice items never shown yet. */
+export function unseenItems(exercise: string, lang: Lang): ItemRow[] {
+	const seen = lastSeenMap(exercise, lang);
+	return practiceItems(exercise, lang).filter((i) => !seen.has(i.id));
+}
+
 /** Items of an exercise and language shown in practice within the last `days` days. */
 export function recentItems(exercise: string, lang: Lang, days: number): Set<string> {
 	const rows = sqlite

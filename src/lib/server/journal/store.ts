@@ -188,6 +188,24 @@ export function writtenBaseline(): Baseline {
 	return base;
 }
 
+// ---------- coach reviews ----------
+
+const COACH = 'Whetstone/Coach';
+const COACH_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function readCoach(date: string): string | null {
+	if (!COACH_DATE.test(date)) error(400, 'Bad date');
+	const p = abs(`${COACH}/${date}.md`);
+	return existsSync(p) ? readFileSync(p, 'utf8') : null;
+}
+
+export function writeCoach(date: string, md: string) {
+	if (!COACH_DATE.test(date)) error(400, 'Bad date');
+	const p = abs(`${COACH}/${date}.md`);
+	mkdirSync(dirname(p), { recursive: true });
+	renameSync(writeAtomic(p, md), p);
+}
+
 // ---------- reports ----------
 
 export interface ReportMeta {

@@ -2,6 +2,7 @@ import { json, error } from '@sveltejs/kit';
 import * as A1 from '$lib/server/exercises/a1';
 import { getRun, usedItems } from '$lib/server/benchmark';
 import { chooseItem } from '$lib/server/services';
+import { plannedItem } from '$lib/server/planner';
 
 export const POST = async ({ request }) => {
 	const b = await request.json();
@@ -15,7 +16,7 @@ export const POST = async ({ request }) => {
 			}
 			const lang = b.lang === 'pt-PT' ? 'pt-PT' : 'en';
 			if (b.def === 'en' || b.def === 'pt-PT') return json(A1.startCross(b.def, lang, { dailySessionId: b.ds ?? null, conceptId: b.concept ?? undefined }));
-			return json(A1.start(lang, { dailySessionId: b.ds ?? null }));
+			return json(A1.start(lang, { dailySessionId: b.ds ?? null, itemId: plannedItem(b.ds, 'A1', lang) }));
 		}
 		case 'answer':
 			return json(await A1.answer(b.attemptId, String(b.text ?? '')));

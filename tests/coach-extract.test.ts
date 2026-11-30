@@ -1,0 +1,98 @@
+// Every text here is invented. Most cases are ways text that is not the owner's, or a secret, once got through.
+import { describe, expect, it } from 'vitest';
+import { looksPasted, posts, typedMessage, voiceEntry, writtenEntry } from '../cli/coach/extract.mjs';
+
+describe('written entries', () => {
+	it('keeps what the author wrote, with link text but no address', () => {
+		expect(writtenEntry('# Monday\nThe ferry was late.\n## Evening\nI read [the poem](https://example.com/a) and [[Notes/Boat|the boat note]].')).toBe('The ferry was late.\n\nI read the poem and the boat note.');
+	});
+	it.each(['## AI', '## AI\r', '### ChatGPT', ' ## AI', '## `AI`', '## [[AI]]', '## \u{1F916} AI', '## Reply from Claude', '## Weekly summary', '## 1. Summary', '## Analysis', '## Resumo', '**AI:**', 'AI:', 'AI\n---'])('drops everything after %j, the reply having headings of its own', (h) => {
+		const t = writtenEntry(`Mine first.\n\n${h}\nMODEL one.\n## Key point\nMODEL two.\n## Evening\nMODEL three.`);
+		expect(t).toBe('Mine first.');
+	});
+	it('resumes only at a heading that is the author', () => {
+		expect(writtenEntry('## AI\nMODEL.\n## Plans\nMODEL.\n## ME\nBack to my own words.')).toBe('Back to my own words.');
+	});
+	it('drops code, quotes to the end of their paragraph, and mail', () => {
+		expect(writtenEntry('Fine.\n```\ncode()\n```\n\n> quoted\nlazy quoted line\n\nFrom: Ana\nSent: Monday\nPlease bring rope.\n\nMine again.')).toBe('Fine.\n\nMine again.');
+		expect(writtenEntry('Before.\n```\nlog one')).toBe('Before.');
+	});
+});
+
+describe('secrets', () => {
+	const v = ['blue', 'fish', '99'].join('');
+	it.each([`DB_PASSWORD=${v}`, `client_secret: ${v}`, `passwords: ${v}`, `the password for the wifi is ${v}`, `a senha é ${v}`, 'my pin code is 4821', `Authorization: Bearer ${v.repeat(4)}`, `postgres://rui:${v}@localhost/boat`, `sk_${'live'}_${v}`, `glpat-${v}`, `API_TOKEN=${v}`, `token: ${v}`, `the token is ${v}`, `${v}${v}${v}`])('drops %s', (s) => {
+		expect(writtenEntry(`Fine day.\n${s}`)).toBe('Fine day.');
+		expect(typedMessage(`please look at this one for me\n${s}`).drop).toBeTruthy();
+		expect(voiceEntry(`## Raw Transcript\n${'so we went along the river and '.repeat(30)}${s}`)).not.toContain(v);
+	});
+	it('drops the value on the line after its label', () => {
+		expect(writtenEntry(`Fine day.\nthe password is:\n${v}`)).toBe('Fine day.');
+		expect(writtenEntry(`Fine day.\ntoken:\n${v}`)).toBe('Fine day.');
+	});
+	it('does not lose a long transcript over an innocent word', () => {
+		const t = voiceEntry(`## Raw Transcript\n${'We walked along the river for a while. '.repeat(100)}The secret is to start early.`);
+		expect(t).toContain('The secret is to start early.');
+		expect(t.length).toBeGreaterThan(3500);
+	});
+});
+
+describe('voice journals', () => {
+	it('takes only raw transcripts, up to any other heading or label, whatever the line endings', () => {
+		const md = '# 2026-01-02\n## Summary\nMODEL.\n## Raw Transcript\n[00:00:01.000 --> 00:00:04.000] I walked by the river\n### Summary\nMODEL.\n### Raw Transcript\nand then I went home\n**Insights**\nMODEL.';
+		for (const t of [voiceEntry(md), voiceEntry(md.replace(/\n/g, '\r\n'))]) {
+			expect(t).toContain('I walked by the river');
+			expect(t).toContain('and then I went home');
+			expect(t).not.toMatch(/MODEL|-->/);
+		}
+	});
+	it('takes nothing from a file without a transcript', () => expect(voiceEntry('## My Observations\nHe slept badly.\n## Setup\nA new lamp.')).toBe(''));
+});
+
+describe('posts', () => {
+	it('takes the synced text without headings, reposts and quoted people', () => {
+		const md = 'above\n<!-- x-sync:start -->\n### 10:00 · reply\n> replying to somebody: your boat is ugly\nand slow\n\nMy boat is lovely.\n\nRT @ana: other text\n### 11:00 · repost\nOther person.\n### 12:00 · post\nMine too.\n<!-- x-sync:end -->\nbelow';
+		expect(posts(md)).toBe('My boat is lovely.\n\nMine too.');
+	});
+	it('takes nothing when the markers are missing', () => expect(posts('free text')).toBe(''));
+});
+
+describe('typed messages', () => {
+	it.each(['please make the garden page load faster, it is slow', 'let me know when it is done please', 'import the data from the old garden list', 'return to the first page when it is saved', 'class starts at nine so be quick about it', 'q1-1 and for the second one I would rather wait', 'see https://example.com/a/b/c and tell me what you think'])('keeps %j', (t) => expect(typedMessage(t).text).toBeTruthy());
+	it.each([
+		['a brief', 'You are a careful reviewer. Read the file and report.'],
+		['a brief further down', 'Use this prompt:\n\nYou are an expert sailor. Review the plan.'],
+		['a contracted brief', "You're a senior reviewer of boats. Review."],
+		['a continued session', 'This session is being continued: invented.'],
+		['a document', 'here it is for you\n# Plan\ntext here'],
+		['a log', 'see this one please\n2026-01-02 10:00:01 ERROR boom'],
+		['syslog', 'look at this please now\nJan  2 10:00:01 box app[1]: started'],
+		['an exception', 'this happened again today\nTypeError: x is not a function'],
+		['a commit', 'look at this one please\nAuthor: Ana Reis'],
+		['tagged content', 'look at this please now <pasted_content id="1">text</pasted_content> and fix it'],
+		['nested tags', '<block>one <block>two</block> third party text leaked</block>'],
+		['an open tag', 'look at this one please <pasted_content id="1">text'],
+		['code', 'please run this one for me\n```\nls\n```'],
+		['a mail', 'From: Ana\nSent: Monday\nPlease bring the rope tomorrow.'],
+		['a letter', 'Hi Rui,\n\nThanks for the visit, it was lovely.\n\nKind regards,\nAna'],
+		['a reply header', 'On Mon, Jan 5, 2026 at 10:02 Ana Reis wrote:\nplease bring rope'],
+		['a chat export', '02/01/2026, 10:32 - Ana: can you bring the rope'],
+		['a chat paste', 'Ana, 10:32\nCan you bring the rope tomorrow?'],
+		['a long paste', 'the quick brown fox jumps over it. '.repeat(200)],
+		['a button press', 'q1-1']
+	])('drops %s', (_n, t) => expect(typedMessage(t).drop).toBeTruthy());
+	it('knows data from prose', () => {
+		for (const l of ['$ ls -la', '/usr/local/share/thing', '{"a": 1}', 'at foo (bar.js:1:2)', 'x'.repeat(70), 'import x from "y"', 'const a = 1;']) expect(looksPasted(l)).toBe(true);
+		for (const l of ["I don't think that's right, is it?", 'Não sei se isto está bem.', 'Q1: the first one, please', 'at home (finally) I had some tea']) expect(looksPasted(l)).toBe(false);
+	});
+});
+
+it('stays fast on hostile input', () => {
+	const t0 = Date.now();
+	for (const unit of ['/', 'a@', 'a@b', '[', '[[', ' ', 'x', '<a-', 'a ', '(', '!', '> ', '1:', 'Ana, ', '**', '\n', '`', '---\n', '<!--', 'From ', 'key '])
+		for (const f of [writtenEntry, voiceEntry, posts, typedMessage]) {
+			const s = unit.repeat(Math.floor(19_000 / unit.length));
+			f(f === voiceEntry ? '## Raw Transcript\n' + s : f === posts ? `<!-- x-sync:start -->${s}<!-- x-sync:end -->` : (s as any));
+		}
+	expect(Date.now() - t0).toBeLessThan(4000);
+});

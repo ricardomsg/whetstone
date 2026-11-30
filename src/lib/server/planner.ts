@@ -3,8 +3,10 @@ import { db, schema, sqlite } from './db';
 import { newId } from '$lib/core/ids';
 import { localDate } from '$lib/server/dates';
 import { getSettings } from './settings';
-import { dueCount, reviewsToday, countWhere, type Dim, DIMS } from './services';
+import { dueCount, reviewsToday, countWhere, unseenItems, type Dim, DIMS } from './services';
 import { PAUSED } from '$lib/content/paused';
+import { coachFor } from './coach';
+import type { Lang } from './db/schema';
 
 // ---------------- F1 check-in ----------------
 export function todayCheckin() {
@@ -87,6 +89,8 @@ export interface PlanStep {
 	count: number;
 	reason: string;
 	href: string;
+	coach?: boolean; // chosen by the nightly coach; its reason stays in the review file
+	items?: string[]; // words the coach chose, never sent to the browser
 }
 
 const MINUTES: Record<string, number> = { B2: 0.5, A1: 1, A2: 1.5, A4: 3, A8: 1, B3: 2, D2: 2 };
@@ -95,6 +99,10 @@ function sessionLang(pref: string): string {
 	if (pref !== 'mixed') return pref;
 	return Math.random() < 0.5 ? 'en' : 'pt-PT';
 }
+
+/** Words "Use it" can still serve today in a language. */
+const useItLeft = (lang: string) =>
+	db.select().from(schema.vocabEntry).where(eq(schema.vocabEntry.stage, 'learning')).all().filter((v) => v.lang === lang && !v.useDays.includes(localDate())).length;
 
 export function planToday(minutes?: number, lang?: string) {
 	const s = getSettings();
@@ -113,9 +121,18 @@ export function planToday(minutes?: number, lang?: string) {
 		plan.push({ exercise: 'B2', lang: 'mixed', count: due, reason: `${due} card${due > 1 ? 's' : ''} due for productive review.`, href: q('B2', 'mixed') });
 		budget -= due * MINUTES.B2;
 	}
-	// 2. drills targeting the top weaknesses
+	// 1b. what the nightly coach chose, when there is a review for today and the language fits.
+	// The database keeps the choice, not the coach's sentence about it: todayPlan() reads that from the review.
+	const coached = (coachFor(date)?.steps ?? []).filter((c) => !PAUSED[c.exercise] && (!lang || L === 'mixed' || c.lang === L));
+	for (const c of coached) {
+		const n = Math.min(c.count, Math.floor(budget / (MINUTES[c.exercise] ?? 2)), c.exercise === 'B3' ? useItLeft(c.lang) : Infinity);
+		if (n < 1) continue;
+		plan.push({ exercise: c.exercise, lang: c.lang, count: n, reason: 'Chosen by your coach.', href: q(c.exercise, c.lang), coach: true, ...(c.items ? { items: c.items.slice(0, n) } : {}) });
+		budget -= n * (MINUTES[c.exercise] ?? 2);
+	}
+	// 2. drills targeting the top weaknesses, unless the coach filled most of the session
 	const weak = weaknesses().filter((w) => ['A1', 'A2', 'A4', 'A8', 'B3'].includes(w.exercise) && !PAUSED[w.exercise]);
-	for (const w of weak.slice(0, mins >= 15 ? 2 : 1)) {
+	for (const w of plan.some((p) => p.coach) && budget < mins / 2 ? [] : weak.slice(0, mins >= 15 ? 2 : 1)) {
 		if (plan.some((p) => p.exercise === w.exercise && p.lang === w.lang)) continue;
 		const n = w.exercise === 'A1' || w.exercise === 'A8' ? 5 : w.exercise === 'A2' ? 2 : 1;
 		const trend =
@@ -161,8 +178,20 @@ export function todayPlan() {
 	const progress = stepProgress(plan.id);
 	const capLeft = Math.max(0, getSettings().reviewCap - reviewsToday());
 	// a plan saved before an exercise was paused keeps its row; the paused step is only left out here
-	const steps = (plan.plan as PlanStep[]).filter((p) => !PAUSED[p.exercise]).map((p) => (p.exercise === 'B2' ? { ...p, count: Math.min(p.count, (progress[`B2:${p.lang}`] ?? 0) + Math.min(dueCount(p.lang), capLeft)) } : p));
-	return { plan: { ...plan, plan: steps }, progress };
+	const coach = coachFor(plan.date);
+	const why = (p: PlanStep) => (p.coach && coach?.steps.find((c) => c.exercise === p.exercise && c.lang === p.lang)?.reason) || p.reason;
+	const steps = (plan.plan as PlanStep[]).filter((p) => !PAUSED[p.exercise]).map((p) => (p.exercise === 'B2' ? { ...p, count: Math.min(p.count, (progress[`B2:${p.lang}`] ?? 0) + Math.min(dueCount(p.lang), capLeft)) } : p)).map(({ items: _hidden, ...p }) => ({ ...p, reason: why(p) }));
+	return { plan: { ...plan, plan: steps }, progress, coached: steps.some((p) => p.coach) };
+}
+
+/** The next word the coach chose for this session's step, if it has not been shown anywhere yet. */
+export function plannedItem(sessionId: string | null | undefined, exercise: string, lang: Lang): string | undefined {
+	if (!sessionId) return undefined;
+	const s = db.select().from(schema.dailySession).where(eq(schema.dailySession.id, sessionId)).get();
+	const items = ((s?.plan ?? []) as PlanStep[]).find((p) => p.exercise === exercise && p.lang === lang)?.items ?? [];
+	if (!items.length) return undefined;
+	const unseen = new Set(unseenItems(exercise, lang).map((i) => i.id)); // the rotation rule holds here too
+	return items.find((id) => unseen.has(id));
 }
 
 export function stepProgress(sessionId: string) {

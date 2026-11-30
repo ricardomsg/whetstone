@@ -24,6 +24,18 @@ This optional feature needs `WS_JOURNAL_DIR`. The Journal tab is where you write
 - **Report.** Press Report and say in your own words which entries to read and what you want looked at or where you need help: "all my October entries, I keep using the same connectors", "my voice journals from last week", "my last five entries". Whetstone works out the entries from what you wrote; if you would rather pick them, open Pick entries yourself, and a pick wins over the request. One report reads up to about 300k characters, roughly a month of written and voice entries. It takes up to a minute. It answers your note first, then names where the writing or speech is weakest with your own sentences rewritten, words to try instead of the ones you used, sentence shapes you do not use, spelling, and short exercises built on your entries. The numbers at the end are counted by code. The report is a file in `Whetstone/Reports/`, and its words can be sent to the inbox from the report page.
 - **What is sent.** Working out the entries sends only your request, today's date and the first and last day of the journal. A report sends the chosen entries (only the raw transcript of a voice journal) and your request; wording help sends the selection, its sentence and your description. Each has a switch in Settings → model features, and nothing of the reply is kept in the database.
 
+## The coach
+
+This optional feature needs `WS_OWN_WORDS_DIR` as well as `WS_JOURNAL_DIR`. How it is built is in the [design](design.md#the-coach).
+
+- **What it does.** Each morning it reads one day, from 05:00 to 05:00: your training results and the text you wrote or said yourself. It writes a review to `Whetstone/Coach/<date>.md` in the journal folder, with what to focus on, shown on your own sentences, and chooses the exercises for the next session, including which words come up. The Today page shows the review, and each step says why the coach chose it.
+- **The session.** Due reviews still come first. The coach's steps follow as far as the session length allows, and only known exercises that are not paused, with bounded counts, are accepted. Without a review for the day, the session is built by the rules as before. A plan made before the review was written keeps the rules; "Rebuild the plan" takes the review in.
+- **What it may read.** Only what the collector put in the folder. The [collector](../cli/coach/collect.mjs) runs on your own machine and takes journal entries without the sections a model wrote, the raw transcripts of voice journals, your posts without the people you quote, and the messages T3 Code records as created by you on the web or mobile client. It drops pasted text, code, logs, formatted documents, agent briefs, very long and very short messages, and lines that look like a secret. `--counts` shows how much was kept and dropped.
+- **Its limit.** Rules cannot recognise every paste: a short, plain sentence someone else wrote, pasted without a quote mark, passes. Read the files in the folder if you want to see exactly what can be sent.
+- **What is sent.** Every morning, without asking: that text, your results and ratings, the last focus points and a sample of unseen practice words. Settings → model features has the switch. The database keeps none of the text and none of the reply.
+
+To set it up, write `~/.config/whetstone/coach.json` as the collector describes, run the collector and then `docker exec <container> node cli/coach/run.mjs` on a timer after 05:00, and mount the output folder read-only. Several machines can each write their own file into the same folder.
+
 ## What is in Phase 1
 
 | Area | Built |

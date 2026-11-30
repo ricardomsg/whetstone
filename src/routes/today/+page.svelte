@@ -7,7 +7,8 @@
 </script>
 
 <h1>Today's session</h1>
-<p class="muted">Built from what is due, where you struggle, and what you have not practised lately.</p>
+<p class="muted">{data.coached ? 'Built from what is due and what your coach chose after reading yesterday.' : 'Built from what is due, where you struggle, and what you have not practised lately.'}</p>
+{#if data.coachHtml}<details class="panel coach"><summary><b>What your coach saw</b></summary><div class="review">{@html data.coachHtml}</div></details>{/if}
 <form method="POST" class="panel flat tight">
 	<div class="row">
 		<div class="chip-row">{#each [5, 15, 30] as m}<label class="choice"><input type="radio" name="minutes" value={m} checked={data.plan.minutes === m} /> {m} min</label>{/each}</div>
@@ -32,6 +33,9 @@
 {/each}
 
 <style>
+	.coach summary { cursor: pointer; }
+	.review :global(h2) { font-size: 1.05rem; margin-top: 16px; }
+	.review :global(ul) { padding-left: 20px; margin: 6px 0; }
 	.step.done { opacity: 0.6; }
 	.ok { width: 30px; height: 30px; border-radius: 99px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); flex: none; }
 </style>

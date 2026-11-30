@@ -219,6 +219,15 @@ Added 2026-10-09. It follows the [evidence standard](#evidence-required-for-an-a
 
 **Checks on new material and in life.** Items saved as missing in Portuguese are new material by definition, and their first-try success, hints and time are recorded. The everyday outcome is fewer captured misses per week of Portuguese speaking, together with the user's own sense of how Portuguese conversations go. A spoken 4/3/2-style round under shrinking time is the next candidate once voice input exists.
 
+## The coach
+
+An optional feature, enabled with `WS_OWN_WORDS_DIR` beside the journal. Once a day it judges how the owner is communicating and chooses the next session.
+
+- **Two halves, with a file between them.** The collector in `cli/coach/` runs on the owner's machines, reads the sources and writes one private JSON file per day and machine. The app mounts that folder read-only and never sees a source, so the files are everything that can be sent, and they can be read to check it. They are deleted after 14 days.
+- **Own words only, by evidence.** A source counts when something other than a default label shows who wrote it: the file's place in the journal, a transcript heading, the sync markers, or T3 Code's own record of who created a message and through which client. `cli/coach/extract.mjs` holds the rules, and leaves out what is doubtful.
+- **The review lives in the journal folder.** `Whetstone/Coach/<date>.md` holds the review and, in a comment at its end, the chosen steps. The call uses `keepRaw: false`. `daily_session` keeps the chosen exercises, counts and item ids; the coach's sentence about a step is read from the file each time.
+- **The model proposes, code decides.** `src/lib/core/coach.ts` accepts only known, unpaused exercises, bounded counts and words from the offered sample, and a quote is printed only when it is in the text that was sent. The chosen words never reach the browser. A missing, broken or unreachable review leaves the rule-based session in place.
+
 ## The journal
 
 An optional feature, enabled with `WS_JOURNAL_DIR`. You write your journal in Whetstone and can ask for reviews and wording help there.

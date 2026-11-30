@@ -1,8 +1,12 @@
+import { renderMarkdown } from '$lib/core/markdown';
+import { coachFor } from '$lib/server/coach';
 import { redirect } from '@sveltejs/kit';
 import { planToday, todayPlan } from '$lib/server/planner';
 
 export const load = () => {
-	return todayPlan();
+	const t = todayPlan();
+	const review = coachFor(t.plan.date);
+	return { ...t, coachHtml: review ? renderMarkdown(review.md.replace(/^# .*\n/, '')) : null };
 };
 
 export const actions = {
