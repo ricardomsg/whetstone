@@ -181,6 +181,32 @@ export function posts(md) {
 	return prose(out.join('\n'));
 }
 
+/**
+ * Prompt files kept by a logger: each input is a heading, a metadata comment and a text block. Only inputs whose sender the
+ * original tool recorded count: a label set by default, or on pasted text, is no evidence.
+ * @param {string} md @returns {{ id: string, at: number, raw: string }[]}
+ */
+export function promptFile(md) {
+	const out = [];
+	for (const part of md.replace(/\r\n?/g, '\n').split(/^## Input\b/m).slice(1)) {
+		const meta = part.match(/^<!-- [\w-]{1,40}: (\{[^\n]*\}) -->$/m);
+		const open = part.match(/^(`{3,})text\n/m);
+		if (!meta || !open || open.index === undefined) continue;
+		let m;
+		try {
+			m = JSON.parse(meta[1]);
+		} catch {
+			continue;
+		}
+		if (m.kind !== 'prompt' || m.submitter !== 'user' || m.label_basis?.submitter !== 'source_evidence') continue;
+		if (typeof m.record_id !== 'string' || !Number.isFinite(m.timestamp_ms)) continue;
+		const body = part.slice(open.index + open[0].length);
+		const end = body.indexOf('\n' + open[1] + '\n');
+		if (end >= 0) out.push({ id: m.record_id, at: m.timestamp_ms, raw: body.slice(0, end) });
+	}
+	return out;
+}
+
 /** A message typed or dictated to an agent. Any sign of a paste drops all of it. @param {string} raw @returns {{ text?: string, drop?: string }} */
 export function typedMessage(raw) {
 	if (raw.length > 20_000) return { drop: 'too long to be typed' };

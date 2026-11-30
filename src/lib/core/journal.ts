@@ -196,14 +196,21 @@ export function guessLang(text: string): Lang {
 	return pt > en ? 'pt-PT' : 'en';
 }
 
-/** Voice journals keep the machine transcript under "## Raw Transcript"; the summary above it is not the author's words. */
+/**
+ * Voice journals keep machine transcripts under "Raw Transcript" headings, one per recording and at any level. Everything
+ * under another heading, such as a summary, is not the author's words.
+ */
 export function voiceTranscript(file: string): string {
-	const m = file.match(/^##\s+Raw Transcript[^\n]*\n([\s\S]*)$/m);
-	const body = m ? m[1].split(/^##\s/m)[0] : '';
-	return body
-		.replace(/\[\d{2}:\d{2}:\d{2}(?:\.\d+)?\s*-->\s*[^\]]*\]/g, '')
-		.replace(/^\[[^\]]*\]\s*$/gm, '')
-		.trim();
+	const out: string[] = [];
+	let take = false;
+	for (const line of file.replace(/\r\n?/g, '\n').split('\n')) {
+		const h = line.match(/^\s{0,3}#{1,6}\s+(.*)$/);
+		if (h) {
+			take = /^raw transcript\b/i.test(h[1].trim());
+			if (take) out.push('');
+		} else if (take) out.push(line.replace(/\[\d{2}:\d{2}:\d{2}(?:\.\d+)?\s*-->\s*[^\]]*\]/g, '').replace(/^\[[^\]]*\]\s*$/, ''));
+	}
+	return out.join('\n').trim();
 }
 
 /** The date a journal entry belongs to. Writing before 05:00 still counts as the night before. */

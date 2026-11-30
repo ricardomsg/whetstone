@@ -1,6 +1,6 @@
 // Every text here is invented. Most cases are ways text that is not the owner's, or a secret, once got through.
 import { describe, expect, it } from 'vitest';
-import { looksPasted, posts, typedMessage, voiceEntry, writtenEntry } from '../cli/coach/extract.mjs';
+import { looksPasted, posts, promptFile, typedMessage, voiceEntry, writtenEntry } from '../cli/coach/extract.mjs';
 
 describe('written entries', () => {
 	it('keeps what the author wrote, with link text but no address', () => {
@@ -84,6 +84,16 @@ describe('typed messages', () => {
 	it('knows data from prose', () => {
 		for (const l of ['$ ls -la', '/usr/local/share/thing', '{"a": 1}', 'at foo (bar.js:1:2)', 'x'.repeat(70), 'import x from "y"', 'const a = 1;']) expect(looksPasted(l)).toBe(true);
 		for (const l of ["I don't think that's right, is it?", 'Não sei se isto está bem.', 'Q1: the first one, please', 'at home (finally) I had some tea']) expect(looksPasted(l)).toBe(false);
+	});
+});
+
+describe('prompt files', () => {
+	const one = (o: object, body = 'please make the garden page load faster') => `## Input at some time\n<!-- journal-input: ${JSON.stringify({ record_id: 'r1', timestamp_ms: 5, kind: 'prompt', submitter: 'user', authorship: 'user', label_basis: { submitter: 'source_evidence' }, ...o })} -->\n\n- a line\n\n\`\`\`text\n${body}\n\`\`\`\n\n`;
+	it('takes an input whose sender the tool recorded', () => expect(promptFile('# t\n' + one({}))).toEqual([{ id: 'r1', at: 5, raw: 'please make the garden page load faster' }]));
+	it.each([[{ label_basis: { submitter: 'owner_default' } }], [{ label_basis: {} }], [{ kind: 'cli_pasted_text' }], [{ kind: 'cli_history_display' }], [{ submitter: 'agent' }], [{ timestamp_ms: null }], [{ record_id: 1 }]])('leaves out %j', (o) => expect(promptFile(one(o))).toEqual([]));
+	it('reads each input by itself and survives broken ones', () => {
+		const t = one({ record_id: 'a' }) + '## Input x\n<!-- journal-input: {broken} -->\n```text\nno\n```\n' + one({ record_id: 'b', kind: 'cli_pasted_text' }) + one({ record_id: 'c' });
+		expect(promptFile(t).map((p) => p.id)).toEqual(['a', 'c']);
 	});
 });
 

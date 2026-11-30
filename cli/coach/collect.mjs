@@ -1,19 +1,22 @@
 #!/usr/bin/env node
 // Collects one day of the owner's own words for the nightly coach, on the owner's machine.
 //
-//   node cli/coach/collect.mjs [--day YYYY-MM-DD] [--counts]
+//   node cli/coach/collect.mjs [--day YYYY-MM-DD | --today] [--counts]
 //
-// A day runs from 05:00 to 05:00, like the journal; without --day it is the last day that ended.
+// A day runs from 05:00 to 05:00, like the journal; without --day it is the last day that ended,
+// and --today is the one still running.
 // Reads ~/.config/whetstone/coach.json (or WS_COACH_CONFIG), which stays outside the repository:
 //   { "out": "<folder>", "host": "<name>", "timezone": "<the app's TZ>", "keepDays": 14,
 //     "sources": [ { "type": "journal" | "voice" | "posts", "dir": "<folder>" },
-//                  { "type": "t3", "db": "<T3 Code state database>" } ] }
+//                  { "type": "t3", "db": "<T3 Code state database>" },
+//                  { "type": "prompts", "dir": "<folder of prompt files>", "lateDays": 7 } ] }
+// Prompt files can arrive days late, so inputs of the last lateDays that no earlier file of this machine holds are taken too.
 // Writes <out>/<day>.<host>.json, readable by its owner only. That file is everything the coach can send:
 // the app never sees the sources. --counts prints how much was kept and dropped and writes nothing; no text is ever printed.
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { basename, join } from 'node:path';
-import { posts, typedMessage, voiceEntry, writtenEntry } from './extract.mjs';
+import { posts, promptFile, typedMessage, voiceEntry, writtenEntry } from './extract.mjs';
 
 const args = process.argv.slice(2);
 const cfgPath = process.env.WS_COACH_CONFIG ?? join(homedir(), '.config/whetstone/coach.json');
@@ -30,7 +33,7 @@ const i = args.indexOf('--day');
 let day = i >= 0 ? args[i + 1] : null;
 if (!day) {
 	const n = new Date();
-	day = iso(new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getHours() < 5 ? 2 : 1), 12));
+	day = iso(new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getHours() < 5 ? 2 : 1) + (args.includes('--today') ? 1 : 0), 12));
 }
 if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('--day needs YYYY-MM-DD');
 // Built from calendar fields in local time, so a daylight-saving change does not move the boundary.
@@ -53,11 +56,11 @@ const items = [];
 const dropped = {};
 const drop = (why) => (dropped[why] = (dropped[why] ?? 0) + 1);
 const seen = new Set();
-function keep(source, text) {
+function keep(source, text, id) {
 	const key = text.toLowerCase().replace(/\s+/g, ' ');
 	if (!text || seen.has(key)) return;
 	seen.add(key);
-	items.push({ source, text });
+	items.push({ source, text, ...(id ? { id } : {}) });
 }
 
 const failed = [];
@@ -93,6 +96,21 @@ for (const s of cfg.sources) try {
 			if (msg.drop) drop(msg.drop);
 			else keep('message', msg.text);
 		}
+	} else if (s.type === 'prompts') {
+		const earlier = new Set();
+		for (const f of existsSync(cfg.out) ? readdirSync(cfg.out) : []) {
+			if (!/^\d{4}-\d{2}-\d{2}\.[\w-]+\.json$/.test(f) || !f.endsWith(`.${host}.json`) || f.slice(0, 10) >= day) continue;
+			for (const it of JSON.parse(readFileSync(join(cfg.out, f), 'utf8')).items ?? []) if (it.id) earlier.add(it.id);
+		}
+		// never further back than the files that remember what was taken are kept
+		const since = from - Math.min(s.lateDays ?? 0, (cfg.keepDays ?? 14) - 1) * 86_400_000;
+		for (const f of files(s.dir))
+			for (const p of promptFile(readFileSync(f, 'utf8'))) {
+				if (p.at < since || p.at >= to || earlier.has(p.id)) continue;
+				const msg = typedMessage(p.raw);
+				if (msg.drop) drop(msg.drop);
+				else keep(p.at >= from ? 'message' : 'late', msg.text, p.id);
+			}
 	} else throw new Error('unknown source type');
 } catch (e) {
 	// one source that cannot be read never costs the others; the run still ends as failed, so the timer reports it

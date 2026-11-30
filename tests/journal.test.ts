@@ -7,7 +7,7 @@ import { env } from '../src/lib/server/env';
 import { complete } from '../src/lib/server/llm/provider';
 import { entryPathFor, journalDay, journalMetrics, mtld, sentences, voiceTranscript, baselineOf, guessLang } from '../src/lib/core/journal';
 import { renderMarkdown } from '../src/lib/core/markdown';
-import { kindOf, listEntries, readEntry, saveEntry, todayId, listReports, readReport } from '../src/lib/server/journal/store';
+import { analysableText, kindOf, listEntries, readEntry, saveEntry, todayId, listReports, readReport } from '../src/lib/server/journal/store';
 import { applyScope, generateReport, wording } from '../src/lib/server/journal/coach';
 
 vi.mock('../src/lib/server/llm/provider', async (original) => ({ ...(await original<object>()), complete: vi.fn() }));
@@ -94,6 +94,23 @@ describe('journal store', () => {
 		expect(ids).toEqual(['Journal/2026/26.10/2026-10-23.md', 'Journal/Voice Journals/2026-10-23.md', 'Journal/2026/26.10/2026-10-22.md']);
 	});
 
+	it('finds voice journals kept in year and month folders too, read-only, with every recording and no summary', () => {
+		const folder = join(dir, 'Journal/Voice Journal/2026/26.10');
+		mkdirSync(folder, { recursive: true });
+		writeFileSync(join(folder, '2026-10-20.md'), '## Summary\nAI one\n## Raw Transcript\nFirst walk.\n## Second recording\n### Summary\nAI two\n### Raw Transcript\nSecond walk.\n');
+		const id = 'Journal/Voice Journal/2026/26.10/2026-10-20.md';
+		try {
+			expect(listEntries().find((e) => e.id === id)?.kind).toBe('voice');
+			expect(readEntry(id).editable).toBe(false);
+			expect(() => saveEntry(id, 'x', null)).toThrow();
+			const t = analysableText(readEntry(id));
+			expect(t).toContain('First walk.');
+			expect(t).toContain('Second walk.');
+			expect(t).not.toContain('AI');
+		} finally {
+			rmSync(join(dir, 'Journal/Voice Journal'), { recursive: true });
+		}
+	});
 	it('refuses paths outside the journal and edits to voice journals', () => {
 		expect(kindOf('Journal/2026/26.10/../../../x.md')).toBeNull();
 		expect(kindOf('Journal/Finance/2026-10-01.md')).toBeNull();

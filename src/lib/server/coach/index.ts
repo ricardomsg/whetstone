@@ -84,12 +84,11 @@ export type CoachRun = { status: 'written' | 'exists' | 'nothing' | 'waiting' | 
 
 let running = false;
 
-/** Review one day (05:00 to 05:00). The review is filed under the date of the session it shapes, the day after. */
-export async function runCoach(day: string, force = false): Promise<CoachRun> {
+/** Review one day (05:00 to 05:00). The review is filed under the date of the session it shapes: the day after, unless another is given. */
+export async function runCoach(day: string, force = false, forDate = addDays(day, 1)): Promise<CoachRun> {
 	if (!wordsAvailable()) error(503, 'The folder of collected words is not mounted (WS_OWN_WORDS_DIR).');
 	if (!journalAvailable()) error(503, 'The journal folder is not mounted (WS_JOURNAL_DIR).');
 	if (running) error(409, 'The coach is already running');
-	const forDate = addDays(day, 1);
 	if (getSettings().llm['coach-daily'] === false) return { status: 'off', day, forDate };
 	if (readCoach(forDate) && !force) return { status: 'exists', day, forDate };
 	running = true;
@@ -102,7 +101,7 @@ export async function runCoach(day: string, force = false): Promise<CoachRun> {
 		const words = candidates();
 		const text = own.items.map((i) => i.text).join('\n');
 		const lang = guessLang(text.slice(0, 4000));
-		const previous = readCoach(day);
+		const previous = readCoach(forDate === day ? addDays(day, -1) : day);
 		const r = await check(
 			'coach-daily',
 			Review,
@@ -141,7 +140,7 @@ function render(forDate: string, day: string, r: z.infer<typeof Review>, steps: 
 	const one = oneLine;
 	const texts = own.items.map((i) => i.text);
 	const n = (s: string) => own.items.filter((i) => i.source === s).length;
-	const read = [['journal', 'journal entries'], ['voice', 'voice journals'], ['posts', 'files of posts'], ['message', 'messages']].filter(([k]) => n(k)).map(([k, l]) => `${n(k)} ${l}`).join(', ') || 'no text of yours';
+	const read = [['journal', 'journal entries'], ['voice', 'voice journals'], ['posts', 'files of posts'], ['message', 'messages'], ['late', 'older messages that arrived late']].filter(([k]) => n(k)).map(([k, l]) => `${n(k)} ${l}`).join(', ') || 'no text of yours';
 	const out = [`# Coach, for ${forDate}`, '', one(r.summary), ''];
 	if (r.going_well.length) out.push('## Going well', '', ...r.going_well.slice(0, 3).map((g) => `- ${one(g)}`), '');
 	if (r.focus.length) {
@@ -154,7 +153,7 @@ function render(forDate: string, day: string, r: z.infer<typeof Review>, steps: 
 		out.push('');
 	}
 	if (r.words.length) out.push('## Words to try', '', ...r.words.slice(0, 5).map((w) => `- **${one(w.word)}**: ${one(w.meaning)}${w.instead_of && isQuoteFrom(w.instead_of, texts, 2) ? ` Instead of "${one(w.instead_of)}".` : ''}${w.example ? ` *${one(w.example)}*` : ''}`), '');
-	out.push('## What it read', '', `Your training and ${read} from ${day}, 05:00 to 05:00.${own.dropped ? ` ${own.dropped} messages were left out as pasted, written by an agent or too short.` : ''}${own.truncated ? ' The day was longer than the limit, so part of it was left out.' : ''}${own.unreadable ? ` ${own.unreadable} collected files could not be read.` : ''}`);
+	out.push('## What it read', '', `Your training and ${read} from ${day}, ${forDate === day ? 'so far' : '05:00 to 05:00'}.${own.dropped ? ` ${own.dropped} messages were left out as pasted, written by an agent or too short.` : ''}${own.truncated ? ' The day was longer than the limit, so part of it was left out.' : ''}${own.unreadable ? ` ${own.unreadable} collected files could not be read.` : ''}`);
 	return out.join('\n') + '\n' + stepsBlock(steps);
 }
 

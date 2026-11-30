@@ -95,6 +95,14 @@ describe('a run', () => {
 		for (const s of ['boat', 'vague', 'Vague', 'mooring']) expect(dump).not.toContain(s);
 		expect(dump).toContain('coach-daily');
 	});
+	it('can review the day so far for the same day, without blocking the nightly review', async () => {
+		words([{ source: 'message', text: 'Honestly the boat thing was bad today' }, { source: 'late', text: 'an older boat sentence' }]);
+		reply(ok);
+		expect(await runCoach(DAY, false, DAY)).toMatchObject({ status: 'written', forDate: DAY });
+		expect(readFileSync(file(DAY), 'utf8')).toContain(`1 messages, 1 older messages that arrived late from ${DAY}, so far`);
+		expect((await runCoach(DAY)).status).toBe('written');
+		expect(existsSync(file(FOR))).toBe(true);
+	});
 	it('does not run twice for a day, and sends nothing when there is nothing', async () => {
 		expect((await runCoach(DAY)).status).toBe('waiting');
 		words([]);

@@ -102,7 +102,7 @@ Copy `docker-compose.override.example.yml` to `docker-compose.override.yml`, kee
 
 - **Claude Code sessions.** With `WS_CLAUDE_PROJECTS_DIR` set, Whetstone reads your local transcripts to list work sessions. If a model provider is on, a resume drill with no saved note can send a bounded tail of the conversation to it. Turn that off in Settings if you do not want it.
 - **Coach.** With `WS_OWN_WORDS_DIR` set as well as the journal folder, a nightly review sends text you wrote that day to the provider without asking, and chooses the next session. See [the coach](docs/usage.md#the-coach).
-- **Journal.** `WS_JOURNAL_DIR` points at a folder holding `Journal/<yyyy>/<yy.mm>/<yyyy-mm-dd>.md`, optionally `Journal/Voice Journals/`, and a `Whetstone/` folder for reports. Whetstone edits entries in place and refuses to overwrite a file changed elsewhere. Reports and wording help send text to the provider only when you ask.
+- **Journal.** `WS_JOURNAL_DIR` points at a folder holding `Journal/<yyyy>/<yy.mm>/<yyyy-mm-dd>.md`, optionally voice journals in `Journal/Voice Journals/` or `Journal/Voice Journal/<yyyy>/<yy.mm>/`, and a `Whetstone/` folder for reports. Whetstone edits entries in place and refuses to overwrite a file changed elsewhere. Reports and wording help send text to the provider only when you ask.
 
 ## The `ww` command
 

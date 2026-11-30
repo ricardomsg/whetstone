@@ -18,7 +18,8 @@ export interface EntryMeta {
 }
 
 const WRITTEN = /^Journal\/\d{4}\/\d{2}\.\d{2}\/[^/]+\.md$/;
-const VOICE = /^Journal\/Voice Journals\/\d{4}-\d{2}-\d{2}[^/]*\.md$/;
+// Flat, or in the year and month folders the written entries use.
+const VOICE = /^Journal\/(?:Voice Journals\/|Voice Journal\/\d{4}\/\d{2}\.\d{2}\/)\d{4}-\d{2}-\d{2}[^/]*\.md$/;
 const REPORTS = 'Whetstone/Reports';
 const WORDING = 'Whetstone/Wording';
 
@@ -122,6 +123,15 @@ export function listEntries(): EntryMeta[] {
 			if (!day) continue;
 			out.push({ id: `Journal/Voice Journals/${f}`, day, title: f.slice(0, -3), kind: 'voice', bytes: statSync(join(v, f)).size });
 		}
+	}
+	const vy = abs('Journal/Voice Journal');
+	if (existsSync(vy)) {
+		for (const y of dirs(vy).filter((n) => /^\d{4}$/.test(n)))
+			for (const m of dirs(join(vy, y)).filter((n) => /^\d{2}\.\d{2}$/.test(n)))
+				for (const f of files(join(vy, y, m))) {
+					const day = dayOf(f);
+					if (day) out.push({ id: `Journal/Voice Journal/${y}/${m}/${f}`, day, title: f.slice(0, -3), kind: 'voice', bytes: statSync(join(vy, y, m, f)).size });
+				}
 	}
 	// Newest day first; on one day the written entry comes before the voice journal.
 	return out.sort((a, b) => b.day.localeCompare(a.day) || (a.kind === b.kind ? a.title.localeCompare(b.title) : a.kind === 'written' ? -1 : 1));

@@ -13,7 +13,7 @@ export interface OwnWords {
 
 // About 20k tokens. Journal and voice first, so a busy day of messages never crowds them out.
 const MAX_CHARS = 80_000;
-const ORDER = ['journal', 'voice', 'posts', 'message'];
+const ORDER = ['journal', 'voice', 'posts', 'message', 'late'];
 
 export const wordsAvailable = () => !!env.ownWordsDir && existsSync(env.ownWordsDir);
 
