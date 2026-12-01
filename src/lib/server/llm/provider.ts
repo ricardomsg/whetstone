@@ -28,6 +28,7 @@ export interface CompleteResult {
 	tokensOut: number;
 	costUsd: number;
 	promptHash: string;
+	truncated?: boolean; // stopped at the token limit: paid for, but not an answer
 }
 
 export class LlmUnavailable extends Error {}
@@ -46,7 +47,7 @@ async function openaiCompatible(base: string, key: string, model: string, req: C
 		model,
 		messages: req.messages,
 		temperature: req.temperature ?? 0.1,
-		max_tokens: req.maxTokens ?? (req.think ? 6000 : 1200)
+		max_tokens: req.think ? (req.maxTokens ?? 2000) + 4000 : (req.maxTokens ?? 1200)
 	};
 	if (req.json) body.response_format = { type: 'json_object' };
 	if (provider === 'deepseek' && !req.think) body.thinking = { type: 'disabled' };
@@ -69,13 +70,15 @@ async function openaiCompatible(base: string, key: string, model: string, req: C
 async function anthropic(model: string, req: CompleteRequest) {
 	const system = req.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
 	const messages = req.messages.filter((m) => m.role !== 'system');
-	// Claude 5 models reject sampling settings; only Haiku can turn thinking off, the others think briefly at low effort.
+	// Claude 5 models reject sampling settings. Only Haiku can turn thinking off; the others always think, and what they
+	// think counts towards max_tokens, so the caller's limit is the room for the reply and the thinking gets its own.
 	const claude5 = /^claude-[a-z]+-5(?:[.-]|$)/.test(model);
-	const body: Record<string, unknown> = { model, system, messages, max_tokens: req.maxTokens ?? (req.think ? 6000 : 2000) };
+	const alwaysThinks = claude5 && !model.startsWith('claude-haiku-');
+	const body: Record<string, unknown> = { model, system, messages, max_tokens: (req.maxTokens ?? (req.think ? 6000 : 2000)) + (req.role !== 'coach' && (alwaysThinks || (claude5 && req.think && req.maxTokens)) ? 8000 : 0) };
 	if (claude5) {
 		if (req.think) body.thinking = { type: 'adaptive' };
-		else if (model.startsWith('claude-haiku-')) body.thinking = { type: 'disabled' };
-		body.output_config = { effort: req.role === 'coach' ? 'high' : req.think ? 'medium' : 'low' };
+		else if (!alwaysThinks) body.thinking = { type: 'disabled' };
+		body.output_config = { effort: req.role === 'coach' || req.think ? 'high' : 'medium' };
 	} else {
 		body.temperature = req.temperature ?? 0.1;
 	}
@@ -88,8 +91,8 @@ async function anthropic(model: string, req: CompleteRequest) {
 			...(env.anthropicWorkspaceId ? { 'anthropic-workspace-id': env.anthropicWorkspaceId } : {})
 		},
 		body: JSON.stringify(body),
-		// the coach thinks longest; Node's own fetch gives up at 300 s
-		signal: AbortSignal.timeout(req.role === 'coach' ? 285_000 : 120_000)
+		// a drill waits for a quick check, so it gives up soon; Node's own fetch gives up at 300 s
+		signal: AbortSignal.timeout(req.role === 'coach' || (req.think && req.maxTokens) ? 285_000 : req.think ? 120_000 : 40_000)
 	});
 	if (!res.ok) throw new Error(`anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`);
 	const d: any = await res.json();
@@ -99,14 +102,15 @@ async function anthropic(model: string, req: CompleteRequest) {
 		text: (d.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join(''),
 		tokensIn: d.usage?.input_tokens ?? 0,
 		tokensOut: d.usage?.output_tokens ?? 0,
-		model: d.model ?? model
+		model: d.model ?? model,
+		truncated: d.stop_reason === 'max_tokens'
 	};
 }
 
 export async function complete(req: CompleteRequest): Promise<CompleteResult> {
 	const model = modelFor(req.role);
 	const promptHash = hashPrompt(req.messages, model);
-	let r: { text: string; tokensIn: number; tokensOut: number; model: string };
+	let r: { text: string; tokensIn: number; tokensOut: number; model: string; truncated?: boolean };
 	switch (env.provider) {
 		case 'deepseek':
 			if (!env.deepseekKey) throw new LlmUnavailable('WS_DEEPSEEK_API_KEY is not set');

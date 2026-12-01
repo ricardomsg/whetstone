@@ -151,6 +151,11 @@ export function llmSpend(days = 30) {
 export function overrideScore(attemptId: string, criterion: string, newScore: number, reason: string) {
 	const a = getAttempt(attemptId);
 	if (!a) throw new Error('attempt not found');
+	// the text of a coach's exercise lives in the journal folder, so a dispute keeps the number and never the words
+	if (a.exercise === 'E1') {
+		criterion = '_score';
+		reason = '';
+	}
 	const fb = { ...(a.feedback ?? {}) } as any;
 	const scores = { ...(a.scores ?? {}) } as Record<string, number>;
 	const dim = Object.keys(scores)[0];
@@ -169,7 +174,7 @@ export function overrideScore(attemptId: string, criterion: string, newScore: nu
 	}
 	db.insert(schema.scoreOverride).values({ id: newId('o'), attemptId, criterion, oldScore: old, newScore, reason }).run();
 	db.update(schema.attempt).set({ feedback: fb, scores, overridden: true }).where(eq(schema.attempt.id, attemptId)).run();
-	return { scores, feedback: fb };
+	return { scores, feedback: a.exercise === 'E1' ? null : fb };
 }
 
 export function recentAttempts(limit = 30) {

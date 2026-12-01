@@ -22,7 +22,7 @@
 	const i = $derived(data.input);
 	const mt = $derived(data.metrics);
 	const when = $derived(new Date(r.at).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' }));
-	const verdict: Record<string, string> = { correct: 'right', near_miss: 'right word, other form', synonym: 'accepted synonym', close: 'close', wrong: 'not it', trap: 'false friend', cue: 'the word in the other language' };
+	const verdict: Record<string, string> = { correct: 'right', near_miss: 'right word, other form', synonym: 'accepted synonym', close: 'close', unchecked: 'not checked', wrong: 'not it', trap: 'false friend', cue: 'the word in the other language' };
 </script>
 
 <a class="btn ghost sm" href="/history"><ArrowLeft size={15} /> History</a>
@@ -45,6 +45,8 @@
 	{:else if r.exercise === 'A4'}
 		<p class="definition">{p.sentence}</p>
 		<p class="muted small">Flat word: <b>{data.flat}</b> · register: {String(p.register ?? '').replace(/-/g, ' ')}</p>
+	{:else if r.exercise === 'E1'}
+		<p>An exercise your coach wrote for {i.date}. The task, your answer and the feedback are in your journal folder: Whetstone/Coach/{i.date} exercises.md.</p>
 	{:else if r.exercise === 'B3'}
 		<p class="definition">Use <b>{r.title}</b> in {i.need === 3 ? 'three sentences' : 'a sentence'} of your own.</p>
 	{:else if r.exercise === 'D1' || r.exercise === 'D2'}

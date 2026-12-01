@@ -56,7 +56,7 @@ export const item = sqliteTable(
 		rating: real('rating').notNull().default(1500),
 		rd: real('rd').notNull().default(350),
 		vol: real('vol').notNull().default(0.06),
-		source: text('source').notNull(), // seed | tot_log | inbox | generated
+		source: text('source').notNull(), // seed | tot_log | inbox | missed | coach
 		parallelSet: integer('parallel_set').notNull().default(0),
 		active: integer('active', { mode: 'boolean' }).notNull().default(true),
 		createdAt: integer('created_at').notNull().$defaultFn(now)

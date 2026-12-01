@@ -3,7 +3,8 @@ import { db, schema } from './db';
 
 /** Every feature that sends something to a model, what it sends, and its default. Shown in Settings. */
 export const LLM_FEATURES = {
-	'a1-synonym': { label: 'A1: judge an answer that is not the target', sends: 'the definition, the target and your answer', work: false, default: true },
+	'a1-synonym': { label: 'A1: judge an answer that is not the target', sends: 'the definition, its sentence, the target and your answer', work: false, default: true },
+	'b2-check': { label: 'B2: judge a review answer the letters cannot settle', sends: 'the definition, its sentence, the word and your answer', work: false, default: true },
 	'a1-sentence': { label: 'A1: check your sentence after a reveal', sends: 'the word and your sentence', work: false, default: true },
 	'a2-validate': { label: 'A2: validate category words and group them', sends: 'the category and your words', work: false, default: true },
 	'a4-synonym-ladder': { label: 'A4: grade the precision pick', sends: 'the sentence and your answer', work: false, default: true },
@@ -19,7 +20,8 @@ export const LLM_FEATURES = {
 	'c3-reentry': { label: 'C3: grade a conversation re-entry', sends: 'confirmed key points, the cue, your opener and recall (work content)', work: true, default: true },
 	'd1-note-quality': { label: 'D1: grade a resume note', sends: 'the note text (work content)', work: true, default: true },
 	'd2-resume-recall': { label: 'D2: score recall against the note', sends: 'the note and your recall (work content)', work: true, default: true },
-	'coach-daily': { label: 'Coach: review each day and choose the next session (off unless its folder is set up)', sends: 'every night, without asking: text you wrote or said yourself that day (journal, voice journals, posts and messages you typed, work included), your training results and ratings, the last focus points, and unseen practice words', work: true, default: true },
+	'coach-daily': { label: 'Coach: review each day and choose the next session (off unless its folder is set up)', sends: 'every night, without asking: text you wrote or said yourself that day (journal, voice journals, posts and messages you typed, work included), your training results and ratings, with the general words practised, the exercises it wrote for that day with your answers, the last focus points, and unseen and due practice words', work: true, default: true },
+	'coach-exercise': { label: 'Coach: grade an exercise it wrote', sends: 'the exercise and your answer', work: true, default: true },
 	'j-report': { label: 'Journal: write a report on the entries you pick', sends: 'the entries you pick with their titles, your notes, the numbers computed from them, comparisons with your whole written journal and your learner profile, if set (journal content)', work: false, default: true },
 	'j-scope': { label: 'Journal: work out which entries a report request means', sends: "your report request, today's date and the first and last day of the journal, never an entry", work: false, default: true },
 	'j-wording': { label: 'Journal: offer other words or another wording', sends: 'the words you select, the sentence around them, what you say you mean and your learner profile, if set (journal content)', work: false, default: true },

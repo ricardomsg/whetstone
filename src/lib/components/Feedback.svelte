@@ -18,7 +18,7 @@
 	async function save() {
 		try {
 			const r = await post(`/api/attempts/${attemptId}/override`, { criterion: crit, score: Number(val), reason });
-			fb = r.feedback;
+			fb = r.feedback ?? fb;
 			sc = r.scores?.[dim] ?? sc;
 			editing = false;
 			msg = 'Override saved. It is logged and shown on the Progress page.';

@@ -6,6 +6,8 @@ import { getSettings } from './settings';
 import { dueCount, reviewsToday, countWhere, unseenItems, type Dim, DIMS } from './services';
 import { PAUSED } from '$lib/content/paused';
 import { coachFor } from './coach';
+import { tasksLeft } from './exercises/e1';
+import type { CoachTask } from '$lib/core/coach';
 import type { Lang } from './db/schema';
 
 // ---------------- F1 check-in ----------------
@@ -104,6 +106,18 @@ function sessionLang(pref: string): string {
 const useItLeft = (lang: string) =>
 	db.select().from(schema.vocabEntry).where(eq(schema.vocabEntry.stage, 'learning')).all().filter((v) => v.lang === lang && !v.useDays.includes(localDate())).length;
 
+/** The coach's exercises that fit in the time left; the first is taken even when it is longer than a short session. */
+function fitting(tasks: CoachTask[], budget: number, first: boolean): CoachTask[] {
+	const out: CoachTask[] = [];
+	let left = budget;
+	for (const t of tasks) {
+		if (t.minutes > left && !(first && !out.length)) break;
+		out.push(t);
+		left -= t.minutes;
+	}
+	return out;
+}
+
 export function planToday(minutes?: number, lang?: string) {
 	const s = getSettings();
 	const date = localDate();
@@ -116,23 +130,40 @@ export function planToday(minutes?: number, lang?: string) {
 	const q = (ex: string, l: string) => `/x/${ex.toLowerCase()}?lang=${encodeURIComponent(l)}`;
 
 	// 1. due reviews, capped; every due card in either language, so none is left behind
-	const due = Math.min(dueCount(), s.reviewCap, Math.floor((mins * 0.35) / MINUTES.B2));
+	// what the nightly coach chose, when there is a review for today and the language fits; it may also say when, and how many, reviews come
+	const coached = (coachFor(date)?.steps ?? []).filter((c) => !PAUSED[c.exercise] && (!lang || L === 'mixed' || c.lang === 'mixed' || c.lang === L));
+	const reviewsPlaced = coached.some((c) => c.exercise === 'B2');
+	const due = reviewsPlaced ? 0 : Math.min(dueCount(), s.reviewCap, Math.floor((mins * 0.35) / MINUTES.B2));
 	if (due > 0) {
 		plan.push({ exercise: 'B2', lang: 'mixed', count: due, reason: `${due} card${due > 1 ? 's' : ''} due for productive review.`, href: q('B2', 'mixed') });
 		budget -= due * MINUTES.B2;
 	}
-	// 1b. what the nightly coach chose, when there is a review for today and the language fits.
+	// 1b. The coach's steps, in its order, as far as the time goes.
 	// The database keeps the choice, not the coach's sentence about it: todayPlan() reads that from the review.
-	const coached = (coachFor(date)?.steps ?? []).filter((c) => !PAUSED[c.exercise] && (!lang || L === 'mixed' || c.lang === L));
 	for (const c of coached) {
+		if (c.exercise === 'E1') {
+			const left = fitting(tasksLeft(date, c.lang), budget, plan.every((p) => p.exercise === 'B2'));
+			if (!left.length) continue;
+			plan.push({ exercise: 'E1', lang: c.lang, count: left.length, reason: 'Chosen by your coach.', href: q('E1', c.lang), coach: true });
+			budget -= left.reduce((m, t) => m + t.minutes, 0);
+			continue;
+		}
+		if (c.exercise === 'B2') {
+			const n = Math.min(c.count, dueCount(), s.reviewCap, Math.floor(budget / MINUTES.B2));
+			if (n > 0) plan.push({ exercise: 'B2', lang: 'mixed', count: n, reason: 'Chosen by your coach.', href: q('B2', 'mixed'), coach: true });
+			budget -= Math.max(0, n) * MINUTES.B2;
+			continue;
+		}
 		const n = Math.min(c.count, Math.floor(budget / (MINUTES[c.exercise] ?? 2)), c.exercise === 'B3' ? useItLeft(c.lang) : Infinity);
 		if (n < 1) continue;
 		plan.push({ exercise: c.exercise, lang: c.lang, count: n, reason: 'Chosen by your coach.', href: q(c.exercise, c.lang), coach: true, ...(c.items ? { items: c.items.slice(0, n) } : {}) });
 		budget -= n * (MINUTES[c.exercise] ?? 2);
 	}
-	// 2. drills targeting the top weaknesses, unless the coach filled most of the session
+	// The coach designed the session: the rules below fill in only when it left at least half of the time open.
+	const coachFilled = plan.some((p) => p.coach) && budget < mins / 2;
+	// 2. drills targeting the top weaknesses
 	const weak = weaknesses().filter((w) => ['A1', 'A2', 'A4', 'A8', 'B3'].includes(w.exercise) && !PAUSED[w.exercise]);
-	for (const w of plan.some((p) => p.coach) && budget < mins / 2 ? [] : weak.slice(0, mins >= 15 ? 2 : 1)) {
+	for (const w of coachFilled ? [] : weak.slice(0, mins >= 15 ? 2 : 1)) {
 		if (plan.some((p) => p.exercise === w.exercise && p.lang === w.lang)) continue;
 		const n = w.exercise === 'A1' || w.exercise === 'A8' ? 5 : w.exercise === 'A2' ? 2 : 1;
 		const trend =
@@ -143,14 +174,14 @@ export function planToday(minutes?: number, lang?: string) {
 		budget -= n * (MINUTES[w.exercise] ?? 2);
 	}
 	// 3. core retrieval drill if not already present
-	if (!plan.some((p) => p.exercise === 'A1') && budget > 3) {
+	if (!coachFilled && !plan.some((p) => p.exercise === 'A1') && budget > 3) {
 		const l = sessionLang(L);
 		const n = Math.max(3, Math.min(8, Math.floor(budget / 2)));
 		plan.push({ exercise: 'A1', lang: l, count: n, reason: 'Core word-retrieval practice, aimed at about 75% success.', href: q('A1', l) });
 		budget -= n * MINUTES.A1;
 	}
 	// 3b. English → Portuguese retrieval every day
-	if (!PAUSED.A8 && !plan.some((p) => p.exercise === 'A8') && budget > 2) {
+	if (!coachFilled && !PAUSED.A8 && !plan.some((p) => p.exercise === 'A8') && budget > 2) {
 		const n = Math.max(3, Math.min(6, Math.floor(budget / 2)));
 		plan.push({ exercise: 'A8', lang: 'pt-PT', count: n, reason: 'The English word tends to arrive first: practise finding the Portuguese one.', href: q('A8', 'pt-PT') });
 		budget -= n * MINUTES.A8;
@@ -161,7 +192,7 @@ export function planToday(minutes?: number, lang?: string) {
 		.filter((ex) => !plan.some((p) => p.exercise === ex))
 		.filter((ex) => ex !== 'B3' || countWhere('vocab_entry', "stage = 'learning'") > 0)
 		.sort((a, b) => last(a) - last(b));
-	if (rotation[0] && budget > 1) {
+	if (!coachFilled && rotation[0] && budget > 1) {
 		const ex = rotation[0];
 		const l = sessionLang(L);
 		const days = last(ex) ? Math.round((Date.now() - last(ex)) / 86400_000) : null;
@@ -172,7 +203,7 @@ export function planToday(minutes?: number, lang?: string) {
 	return db.select().from(schema.dailySession).where(eq(schema.dailySession.id, row.id)).get()!;
 }
 
-/** Today's plan with its progress. A review step asks for no more cards than are done plus what the drill can still serve (due, and within the daily cap), so it finishes when nothing is left. */
+/** Today's plan with its progress. A step asks for no more than can still be done: exercises the coach has since replaced, or done elsewhere, do not hold it open. A review step asks for no more cards than are done plus what the drill can still serve (due, and within the daily cap), so it finishes when nothing is left. */
 export function todayPlan() {
 	const plan = planToday();
 	const progress = stepProgress(plan.id);
@@ -180,7 +211,7 @@ export function todayPlan() {
 	// a plan saved before an exercise was paused keeps its row; the paused step is only left out here
 	const coach = coachFor(plan.date);
 	const why = (p: PlanStep) => (p.coach && coach?.steps.find((c) => c.exercise === p.exercise && c.lang === p.lang)?.reason) || p.reason;
-	const steps = (plan.plan as PlanStep[]).filter((p) => !PAUSED[p.exercise]).map((p) => (p.exercise === 'B2' ? { ...p, count: Math.min(p.count, (progress[`B2:${p.lang}`] ?? 0) + Math.min(dueCount(p.lang), capLeft)) } : p)).map(({ items: _hidden, ...p }) => ({ ...p, reason: why(p) }));
+	const steps = (plan.plan as PlanStep[]).filter((p) => !PAUSED[p.exercise]).map((p) => (p.exercise === 'B2' ? { ...p, count: Math.min(p.count, (progress[`B2:${p.lang}`] ?? 0) + Math.min(dueCount(p.lang), capLeft)) } : p)).map((p) => (p.exercise === 'E1' ? { ...p, count: Math.min(p.count, (progress[`E1:${p.lang}`] ?? 0) + tasksLeft(plan.date, p.lang).length) } : p)).map(({ items: _hidden, ...p }) => ({ ...p, reason: why(p) }));
 	return { plan: { ...plan, plan: steps }, progress, coached: steps.some((p) => p.coach) };
 }
 

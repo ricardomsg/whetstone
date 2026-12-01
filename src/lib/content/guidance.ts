@@ -40,6 +40,11 @@ export const GUIDANCE: Record<string, { title: string; why: string; how: string 
 		why: 'A word becomes yours when you use it correctly in your own sentences, in different contexts, on different days.',
 		how: 'Write original sentences with the word. It graduates to active after enough correct uses on separate days.'
 	},
+	E1: {
+		title: 'Coach’s exercise',
+		why: 'Faults in how you write repeat until you practise the better form on purpose. These exercises are made each night from the faults in your own writing.',
+		how: 'Do what the task says, in your own words. You see what it is judged on before you start, and afterwards the corrections and one strong answer. Task, answer and feedback are kept in your journal folder, under Whetstone/Coach.'
+	},
 	D1: {
 		title: 'Ready-to-resume note',
 		why: 'About a minute spent writing where you stopped and what comes next reduces what stays on your mind from the old task, and makes coming back faster.',

@@ -11,6 +11,7 @@ import Sun from '@lucide/svelte/icons/sun';
 import Trophy from '@lucide/svelte/icons/trophy';
 import Lightbulb from '@lucide/svelte/icons/lightbulb';
 import MessagesSquare from '@lucide/svelte/icons/messages-square';
+import GraduationCap from '@lucide/svelte/icons/graduation-cap';
 import Languages from '@lucide/svelte/icons/languages';
 
 interface ExerciseBase {
@@ -44,6 +45,7 @@ export const EXERCISES: Record<string, ExerciseMeta> = {
 	C3: { kind: 'activity', code: 'C3', title: 'Re-entry drill', short: 'Pick up a conversation from a vague cue', skill: 'TRP', skillName: 'Topic recall', icon: Undo2, href: '/threads' },
 	D1: { kind: 'activity', code: 'D1', title: 'Resume note', short: 'Where you stopped, what comes next', skill: 'TRA', skillName: 'Context resumption', icon: Bookmark },
 	D2: { kind: 'activity', code: 'D2', title: 'Resume drill', short: 'Recall where you stopped before opening your work-session note', skill: 'TRA', skillName: 'Context resumption', icon: Undo2 },
+	E1: { kind: 'activity', code: 'E1', title: 'Coach’s exercise', short: 'Written by your coach from how you wrote yesterday', skill: 'STR', skillName: 'Structured expression', icon: GraduationCap, href: '/x/e1' },
 	F1: { kind: 'activity', code: 'F1', title: 'Check-in', short: 'Sleep, energy, stress', skill: '', skillName: '', icon: Sun },
 	BENCH: { kind: 'activity', code: 'BENCH', title: 'Benchmark', short: 'The fixed test, every four weeks', skill: '', skillName: '', icon: Trophy }
 };

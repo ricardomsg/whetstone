@@ -8,6 +8,7 @@ import { newCardState, review, type StoredCard } from '$lib/core/srs';
 import type { Grade } from 'ts-fsrs';
 import type { Lang } from './db/schema';
 import { PAUSED } from '$lib/content/paused';
+import type { NewItem } from '$lib/core/coach';
 
 export type Dim = 'WR' | 'FL' | 'PR' | 'VOC' | 'TRP' | 'TRA' | 'STR';
 export const DIMS: Record<Dim, string> = {
@@ -202,8 +203,9 @@ export type CardRow = typeof schema.card.$inferSelect;
 export function ensureCard(itemId: string, tags: string[], vocabId?: string): CardRow {
 	const existing = db.select().from(schema.card).where(and(eq(schema.card.itemId, itemId), eq(schema.card.direction, 'productive'))).get();
 	if (existing) {
-		const merged = Array.from(new Set([...existing.tags, ...tags]));
-		if (merged.length !== existing.tags.length) db.update(schema.card).set({ tags: merged }).where(eq(schema.card.id, existing.id)).run();
+		// a new miss or capture of the word outweighs the coach's reason for holding it back
+		const merged = Array.from(new Set([...existing.tags, ...tags])).filter((t) => t !== 'held' || tags.includes('held'));
+		if (merged.join() !== existing.tags.join()) db.update(schema.card).set({ tags: merged }).where(eq(schema.card.id, existing.id)).run();
 		return { ...existing, tags: merged };
 	}
 	const st = newCardState();
@@ -222,13 +224,13 @@ export function reviewsToday(): number {
 
 /**
  * Due, and not already reviewed today: a card answered today waits for tomorrow, whatever its learning step says.
- * Cards whose item belongs to a paused exercise wait too, keeping their schedule.
+ * Cards whose item belongs to a paused exercise, or that the coach holds back, wait too, keeping their schedule.
  */
 function dueWhere(lang?: string) {
 	const byLang = lang && lang !== 'mixed';
 	const paused = Object.keys(PAUSED);
 	return {
-		sql: `c.suspended = 0 AND i.active = 1 AND c.due <= ? AND NOT EXISTS (SELECT 1 FROM review_log r WHERE r.card_id = c.id AND r.created_at >= ?) ${paused.length ? `AND i.exercise NOT IN (${paused.map(() => '?').join(',')})` : ''} ${byLang ? 'AND i.lang = ?' : ''}`,
+		sql: `c.suspended = 0 AND NOT EXISTS (SELECT 1 FROM json_each(c.tags) t WHERE t.value = 'held') AND i.active = 1 AND c.due <= ? AND NOT EXISTS (SELECT 1 FROM review_log r WHERE r.card_id = c.id AND r.created_at >= ?) ${paused.length ? `AND i.exercise NOT IN (${paused.map(() => '?').join(',')})` : ''} ${byLang ? 'AND i.lang = ?' : ''}`,
 		args: [Date.now(), startOfToday(), ...paused, ...(byLang ? [lang] : [])] as unknown[]
 	};
 }
@@ -258,6 +260,49 @@ export function applyReview(cardId: string, computed: Grade, final: Grade, meta:
 		.values({ id: newId('r'), cardId, attemptId: meta.attemptId, gradeComputed: computed, gradeFinal: final, latencyMs: meta.latencyMs, hints: meta.hints ?? 0, log: r.log as any })
 		.run();
 	return r.card;
+}
+
+// ---------- cards the coach holds back ----------
+
+/** Cards the coach may hold back or bring back: general vocabulary it or the seed supplied, never a word the owner captured. */
+export function coachCards(until: number): { id: string; lang: string; word: string; held: boolean; due: boolean; missed: number }[] {
+	const paused = Object.keys(PAUSED);
+	const rows = sqlite
+		.prepare(
+			`SELECT c.id, i.lang, i.target word, c.tags, c.due, (SELECT count(*) FROM review_log r WHERE r.card_id = c.id AND r.grade_final = 1) missed FROM card c JOIN item i ON i.id = c.item_id
+			 WHERE c.suspended = 0 AND i.active = 1 AND i.source IN ('seed', 'coach') AND c.vocab_id IS NULL
+			 AND i.id NOT IN (SELECT item_id FROM tot_log WHERE item_id IS NOT NULL UNION SELECT item_id FROM vocab_entry WHERE item_id IS NOT NULL) ${paused.length ? `AND i.exercise NOT IN (${paused.map(() => '?').join(',')})` : ''}`
+		)
+		.all(...paused) as { id: string; lang: string; word: string; tags: string; due: number; missed: number }[];
+	return rows
+		.map((r) => ({ id: r.id, lang: r.lang, word: r.word, tags: JSON.parse(r.tags) as string[], due: r.due <= until, missed: r.missed }))
+		.filter((r) => !r.tags.some((t) => ['kept', 'tot_log', 'vocab', 'missed'].includes(t)) && (r.due || r.tags.includes('held')))
+		.map(({ tags, ...r }) => ({ ...r, held: tags.includes('held') }));
+}
+
+function retag(id: string, f: (tags: string[]) => string[]) {
+	const c = db.select().from(schema.card).where(eq(schema.card.id, id)).get();
+	if (c) db.update(schema.card).set({ tags: f(c.tags) }).where(eq(schema.card.id, id)).run();
+}
+export const holdCard = (id: string, held: boolean) => retag(id, (t) => [...t.filter((x) => x !== 'held'), ...(held ? ['held'] : [])]);
+export const heldCount = () => countWhere('card', "EXISTS (SELECT 1 FROM json_each(card.tags) t WHERE t.value = 'held')");
+/** The owner's word is final: a card they bring back is not the coach's to hold again. */
+export function releaseHeld() {
+	for (const r of sqlite.prepare("SELECT id FROM card WHERE EXISTS (SELECT 1 FROM json_each(card.tags) t WHERE t.value = 'held')").all() as { id: string }[]) retag(r.id, (t) => [...t.filter((x) => x !== 'held' && x !== 'kept'), 'kept']);
+}
+
+/** Keep an item the coach wrote. One that exists already is not written twice: the existing one is used if it was never shown. */
+export function createCoachItem(n: NewItem): ItemRow | undefined {
+	// every item counts, the benchmark's and the retired ones too: those are never to be practised
+	const same = (sqlite.prepare('SELECT * FROM item WHERE exercise = ? AND lang = ?').all(n.exercise, n.lang) as any[]).map(toItem).find((i) => (n.exercise === 'A1' ? i.target?.toLowerCase() === n.target : n.exercise === 'A4' ? i.prompt.sentence === n.prompt.sentence : String(i.prompt.prompt).toLowerCase() === String(n.prompt.prompt).toLowerCase()));
+	if (same) return same.active && same.parallelSet === 0 && unseenItems(n.exercise, n.lang).some((i) => i.id === same.id) ? same : undefined;
+	const zipf = n.exercise === 'A1' ? zipfOf(n.target!, n.lang) : null;
+	const band = bandOf(zipf);
+	const id = newId('coa');
+	db.insert(schema.item)
+		.values({ id, exercise: n.exercise, lang: n.lang, target: n.target, prompt: n.prompt, pos: n.pos ?? null, zipf, band, concreteness: null, rating: n.exercise === 'A1' ? initialItemRating({ band, pos: n.pos, concreteness: undefined }) : 1500, rd: 250, vol: 0.06, source: 'coach', parallelSet: 0, active: true })
+		.run();
+	return getItem(id);
 }
 
 // ---------- attempts ----------

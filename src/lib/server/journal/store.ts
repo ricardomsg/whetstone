@@ -216,6 +216,20 @@ export function writeCoach(date: string, md: string) {
 	renameSync(writeAtomic(p, md), p);
 }
 
+/** What was done on a date's exercises written by the coach: task, answer and feedback, in the journal folder only. */
+export function readWork(date: string): string {
+	if (!COACH_DATE.test(date)) error(400, 'Bad date');
+	const p = abs(`${COACH}/${date} exercises.md`);
+	return existsSync(p) ? readFileSync(p, 'utf8') : '';
+}
+
+export function appendWork(date: string, md: string) {
+	if (!COACH_DATE.test(date)) error(400, 'Bad date');
+	const p = abs(`${COACH}/${date} exercises.md`);
+	mkdirSync(dirname(p), { recursive: true });
+	renameSync(writeAtomic(p, (existsSync(p) ? readFileSync(p, 'utf8').trimEnd() + '\n\n' : `# Coach exercises, ${date}\n\n`) + md.trimEnd() + '\n'), p);
+}
+
 // ---------- reports ----------
 
 export interface ReportMeta {

@@ -9,7 +9,7 @@
 <h1>Today's session</h1>
 <p class="muted">{data.coached ? 'Built from what is due and what your coach chose after reading yesterday.' : 'Built from what is due, where you struggle, and what you have not practised lately.'}</p>
 {#if data.coachHtml}<details class="panel coach"><summary><b>What your coach saw</b></summary><div class="review">{@html data.coachHtml}</div></details>{/if}
-<form method="POST" class="panel flat tight">
+<form method="POST" action="?/rebuild" class="panel flat tight">
 	<div class="row">
 		<div class="chip-row">{#each [5, 15, 30] as m}<label class="choice"><input type="radio" name="minutes" value={m} checked={data.plan.minutes === m} /> {m} min</label>{/each}</div>
 		<div class="chip-row">{#each [['en', 'English'], ['pt-PT', 'Português'], ['mixed', 'Both']] as [v, l]}<label class="choice"><input type="radio" name="lang" value={v} checked={data.plan.lang === v} /> {l}</label>{/each}</div>
@@ -31,6 +31,7 @@
 		</div>
 	</div>
 {/each}
+{#if data.held}<form method="POST" action="?/release" class="row small muted"><span>Your coach is holding back {data.held} review card{data.held === 1 ? '' : 's'} as of little use for now.</span><button class="ghost sm" type="submit">Bring them back</button></form>{/if}
 
 <style>
 	.coach summary { cursor: pointer; }

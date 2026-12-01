@@ -94,7 +94,7 @@
 				await tick();
 				sInput?.focus();
 			} else {
-				msg = { kind: r.verdict === 'close' ? 'warn' : 'bad', text: r.verdict === 'close' ? `Close, but not the word. ${r.note}` : `Not it. ${r.note ?? ''}` };
+				msg = { kind: r.verdict === 'wrong' ? 'bad' : 'warn', text: r.verdict === 'unchecked' ? r.note : r.verdict === 'close' ? `Close, but not the word. ${r.note}` : `Not it. ${r.note ?? ''}` };
 				answer = '';
 				input?.focus();
 			}
@@ -176,7 +176,7 @@
 			</div>
 			{#each earlier as e}<p class="small muted earlier">{NAMES[e.lang]}: <b>{e.word}</b></p>{/each}
 		{/if}
-		<div class="row small">{#if cur.item.pos}<span class="tag">{cur.item.pos}</span>{/if}{#if cur.item.source !== 'seed'}<span class="tag warn">from your {cur.item.source === 'tot_log' ? 'tip-of-the-tongue log' : 'inbox'}</span>{/if}</div>
+		<div class="row small">{#if cur.item.pos}<span class="tag">{cur.item.pos}</span>{/if}{#if cur.item.source !== 'seed'}<span class="tag warn">from your {({ tot_log: 'tip-of-the-tongue log', coach: 'coach' } as Record<string, string>)[cur.item.source] ?? 'inbox'}</span>{/if}</div>
 		<p class="definition">{cur.item.definition}</p>
 		{#if cur.item.example}<p class="quote">“{cur.item.example}”</p>{/if}
 	</div>

@@ -53,6 +53,10 @@ export function summarise(r: any): HistoryRow {
 			title = r.finished_at ? (r.target ?? 'Review') : 'Unfinished review';
 			subtitle = metrics.finalGrade ? `Graded ${GRADE_NAMES[metrics.finalGrade]}${metrics.overridden ? ' (changed by you)' : ''}` : 'Unfinished';
 			break;
+		case 'E1':
+			title = 'Coach’s exercise';
+			subtitle = r.finished_at ? 'The text is in your journal folder' : 'Unfinished';
+			break;
 		case 'B3':
 			title = r.vocab_word ?? r.target ?? 'Use it';
 			subtitle = r.finished_at ? `${(input.sentences ?? []).length} sentence${(input.sentences ?? []).length === 1 ? '' : 's'} · ${metrics.correctUse ? 'counted as a correct use' : 'not counted yet'}` : 'Unfinished';

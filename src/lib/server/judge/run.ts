@@ -68,6 +68,7 @@ export async function judge(rubricId: string, input: Record<string, unknown>, op
 			res = await complete({ role: r.judge.model_role, messages: msgs, json: true, temperature: r.judge.temperature, think: r.judge.think });
 		} catch (e) {
 			if (e instanceof LlmUnavailable) return null;
+			if ((e as Error)?.name === 'TimeoutError') return null; // the learner has waited long enough
 			lastErr = String(e);
 			continue;
 		}
@@ -75,6 +76,7 @@ export async function judge(rubricId: string, input: Record<string, unknown>, op
 		const evalId = newId('j');
 		let parsed: z.infer<typeof sch> | null = null;
 		try {
+			if (res.truncated) throw new Error('the reply was cut off: keep it shorter');
 			parsed = sch.parse(extractJson(res.text));
 		} catch (e) {
 			lastErr = e instanceof Error ? e.message.slice(0, 200) : 'parse error';
@@ -131,12 +133,14 @@ export async function check<T extends z.ZodTypeAny>(
 			res = await complete({ role: opts.role ?? 'fast', messages: msgs, json: true, think: opts.think ?? false, maxTokens: opts.maxTokens });
 		} catch (e) {
 			if (e instanceof LlmUnavailable) return null;
+			if ((e as Error)?.name === 'TimeoutError') return null;
 			lastErr = String(e).slice(0, 200);
 			continue;
 		}
 		logUsage(opts.feature ?? name, res);
 		let parsed: z.infer<T> | null = null;
 		try {
+			if (res.truncated) throw new Error('the reply was cut off: keep it shorter');
 			parsed = sch.parse(extractJson(res.text));
 		} catch (e) {
 			lastErr = e instanceof Error ? e.message.slice(0, 200) : 'parse error';
@@ -161,6 +165,7 @@ export async function check<T extends z.ZodTypeAny>(
 			})
 			.run();
 		if (parsed) return parsed;
+		if (res.truncated && opts.role === 'coach') return null; // a second one would cost as much and end the same way
 	}
 	return null;
 }

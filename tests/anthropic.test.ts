@@ -55,6 +55,21 @@ describe('Anthropic request compatibility', () => {
 		expect(r.costUsd).toBeCloseTo((100 * 4 + 20 * 20) / 1e6);
 	});
 
+	it('a model that always thinks gets room for it on top of the reply, and is never told to stop thinking', async () => {
+		env.modelFast = 'claude-opus-5-5';
+		const fetchMock = mockReply();
+		await complete({ role: 'fast', messages: [{ role: 'user', content: 'Check a word.' }], maxTokens: 800 });
+		const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+		expect(body).not.toHaveProperty('thinking');
+		expect(body.output_config).toEqual({ effort: 'medium' });
+		expect(body.max_tokens).toBe(8800);
+	});
+
+	it('a reply cut off by the limit is marked, so its cost is kept and its text is not used', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"verdict":"wrong"}' }] }), { status: 200 })));
+		expect(await complete({ role: 'fast', messages: [{ role: 'user', content: 'x' }] })).toMatchObject({ truncated: true });
+	});
+
 	it('a refusal ends the call instead of being retried', async () => {
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ stop_reason: 'refusal', content: [] }), { status: 200 })));
 		await expect(complete({ role: 'coach', messages: [{ role: 'user', content: 'x' }] })).rejects.toBeInstanceOf(LlmUnavailable);
@@ -65,7 +80,7 @@ describe('Anthropic request compatibility', () => {
 		await complete({ role: 'judge', messages: [{ role: 'user', content: 'Grade a sentence.' }], think: true });
 		const body = JSON.parse(fetchMock.mock.calls[0][1].body);
 		expect(body.thinking).toEqual({ type: 'adaptive' });
-		expect(body.output_config).toEqual({ effort: 'medium' });
+		expect(body.output_config).toEqual({ effort: 'high' });
 		expect(body.max_tokens).toBe(6000);
 		expect(body).not.toHaveProperty('temperature');
 	});

@@ -10,8 +10,21 @@ describe('matchAnswer', () => {
 	it('accepts listed forms', () => expect(matchAnswer('grey', 'gray', ['grey'])).toBe('exact'));
 	it('accent differences are flagged', () => expect(matchAnswer('ecra', 'ecrã')).toBe('accent'));
 	it('one typo on long words', () => expect(matchAnswer('ephemerl', 'ephemeral')).toBe('typo'));
-	it('different form is a near miss', () => expect(matchAnswer('ephemerality', 'ephemeral')).toBe('form'));
+	it('a derived word is the judge\'s call', () => expect(matchAnswer('ephemerality', 'ephemeral')).toBe('none'));
 	it('unrelated word', () => expect(matchAnswer('transient', 'ephemeral')).toBe('none'));
+	it('an invented word that starts alike is not the word', () => {
+		for (const [a, t] of [['lanthorp', 'lantern'], ['gouasque', 'gouache'], ['orchestra', 'orchard']]) expect(matchAnswer(a, t)).toBe('none');
+	});
+	it('a word of its own is never a typo', () => {
+		expect(matchAnswer('contract', 'contrast')).toBe('typo');
+		expect(matchAnswer('contract', 'contrast', [], () => true)).toBe('none');
+	});
+	it('an ending that makes another word is not a form', () => {
+		for (const [a, t] of [['portal', 'port'], ['belly', 'bell'], ['important', 'import'], ['university', 'universe'], ['conta', 'conto'], ['authority', 'author'], ['priority', 'prior'], ['evening', 'even'], ['scared', 'scar'], ['sentou', 'sentir'], ['falou', 'falir'], ['pariu', 'parar']]) expect(matchAnswer(a, t)).toBe('none');
+	});
+	it('inflections of the word are', () => {
+		for (const [a, t] of [['supervised', 'supervise'], ['supervising', 'supervise'], ['carries', 'carry'], ['adiaram', 'adiar'], ['andámos', 'andar'], ['cancelo', 'cancelar'], ['cancelei', 'cancelar'], ['partiu', 'partir'], ['walked', 'walk']]) expect([a, matchAnswer(a, t)]).toEqual([a, a === 'walked' ? 'none' : 'form']);
+	});
 	it('short words need exact', () => expect(matchAnswer('cap', 'cat')).toBe('none'));
 });
 

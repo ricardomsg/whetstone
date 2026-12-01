@@ -6,12 +6,13 @@ Every formula that turns an attempt into a 0–100 skill score, and the rule tha
 
 | Exercise | Skill | Score |
 |---|---|---|
-| A1 definition → word | WR | 100 unaided; minus 15 per hint (a setting); minus 10 for a near miss (same stem, other form); 0 after a reveal. An accepted synonym scores like the target. Tip-of-the-tongue and "don't know" are recorded as flags and never change the score |
+| A1 definition → word | WR | 100 unaided; minus 15 per hint (a setting); minus 10 for a near miss (the same word with another ending); 0 after a reveal. An accepted synonym scores like the target. Tip-of-the-tongue and "don't know" are recorded as flags and never change the score |
 | A1 with chosen languages | WR | Each answer language is a separate A1 attempt on that language's card, scored with the A1 formula and rated in that language. The definition may come from the matching card in the other language |
 | A8 translate it | WR | A1's formula without the near-miss deduction: 100 unaided, minus 15 per hint, 0 after a reveal. Answers are compared without a leading article or "to", and an inflected form the sentence needs ("adiaram" for "adiar") counts as the answer. An alternative the checker judges equally good scores like the target. A false friend, the cue typed back, or a wrong answer costs nothing by itself but is recorded. Time to the answer is recorded and shown, never scored. The rating is the WR rating of the answer's language |
 | A2 fluency sprint | FL | Until three earlier checked sprints of the same kind and language exist, 25 valid words = 100. Afterwards the personal baseline (the last 10 checked sprints of the same kind and language) mean scores 50 and each standard deviation, floored at 2 words, moves it 20 points. A round that cannot be fully checked earns no score and stays out of ratings, baselines and benchmarks |
 | A4 synonym ladder | PR | Rubric weighted mean, then minus 5 per duplicate alternative or alternative equal to the flat word |
-| B2 productive review | VOC | Produced unaided 100; minus 15 per hint; 0 when revealed or not produced |
+| B2 productive review | VOC | Produced unaided 100; minus 15 per hint; 0 when revealed or not produced. An answer the code cannot match is judged by the model: a misspelling or another form counts as produced, and a word that fits as well costs no try. The judge's time is not counted in the latency |
+| E1 coach's exercise | STR | Mean of its criteria, each 1 to 5 mapped to 0 to 100, equal weights |
 | B3 use it | VOC | Rubric weighted mean. A correct use, which counts toward graduation, needs meaning ≥ 4, collocation ≥ 3 and naturalness ≥ 3 |
 | C1 recap | — | Capture and reference editing, not a scored drill |
 | C2 delayed recall | TRP | Rubric weighted mean: 60% coverage and 40% correctness against the confirmed key points |

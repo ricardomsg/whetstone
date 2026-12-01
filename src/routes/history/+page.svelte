@@ -23,7 +23,7 @@
 		const s = q.toString();
 		return s ? `?${s}` : '?';
 	}
-	const exs = ['A1', 'A2', 'A4', 'A8', 'B2', 'B3', 'D1', 'D2'];
+	const exs = ['A1', 'A2', 'A4', 'A8', 'B2', 'B3', 'E1', 'D1', 'D2'];
 	const tot = $derived(Object.fromEntries(data.totals.map((t) => [t.exercise, t])));
 	const tone = (s: number | null) => (s == null ? '' : s >= 80 ? 'good' : s >= 50 ? 'warn' : 'bad');
 	const cov = $derived(data.coverage.filter((c) => ['A1', 'A2', 'A4', 'A8'].includes(c.exercise)));

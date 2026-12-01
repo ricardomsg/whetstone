@@ -51,7 +51,7 @@
 			<textarea id={'s' + i} bind:value={sents[i]} rows="2"></textarea>
 		{/each}
 		{#if msg}<p class="flash bad">{msg}</p>{/if}
-		<button class="primary lg block" style="margin-top:12px" onclick={submit} disabled={busy || sents.some((s) => !s.trim())}>{busy ? 'Grading… about 10 seconds' : 'Submit'}</button>
+		<button class="primary lg block" style="margin-top:12px" onclick={submit} disabled={busy || sents.some((s) => !s.trim())}>{busy ? 'Grading… up to half a minute' : 'Submit'}</button>
 	{:else}
 		{#if res.graduated}<p class="flash">“{cur.word}” graduated to active.</p>{:else}<p class="muted small">{res.correctUse ? 'Counted as a correct use.' : 'Not counted as a correct use yet.'} {res.uses}/{res.goal} uses on {res.days}/{res.goalDays} days.</p>{/if}
 		<Feedback attemptId={res.attemptId} score={res.judge?.score ?? null} feedback={res.judge ? { scores: res.judge.scores, evidence: res.judge.evidence, tips: res.judge.tips, rubric: res.judge.rubricId } : { note: 'Not graded.' }} dim="VOC" />

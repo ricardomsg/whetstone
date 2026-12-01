@@ -9,7 +9,7 @@ export const POST = async ({ request }) => {
 		case 'hint':
 			return json(V.reviewHint(b.attemptId));
 		case 'answer':
-			return json(V.reviewAnswer(b.attemptId, b.text == null ? null : String(b.text)));
+			return json(await V.reviewAnswer(b.attemptId, b.text == null ? null : String(b.text)));
 		case 'grade':
 			return json(V.reviewGrade(b.attemptId, Number(b.grade) as any));
 	}

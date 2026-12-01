@@ -1,32 +1,130 @@
 // The nightly coach's answer, made safe: what the app accepts from the model. Deterministic; tested in tests/coach.test.ts.
 
-export interface CoachStep {
-	exercise: string;
-	lang: 'en' | 'pt-PT';
-	count: number;
-	reason: string;
-	items?: string[]; // chosen words, A1 only
+export interface CoachTask {
+	title: string;
+	instruction: string;
+	material: string; // text to work on, may be empty
+	criteria: string[]; // what the answer is judged on
+	minutes: number;
 }
 
-/** What the coach may schedule, and the most of each in one session. Reviews are not listed: they always come first, by due date. */
-export const COACH_LIMITS: Record<string, number> = { A1: 10, A2: 3, A4: 2, A8: 6, B3: 3 };
+export interface CoachStep {
+	exercise: string;
+	lang: 'en' | 'pt-PT' | 'mixed'; // mixed: reviews only
+	count: number;
+	reason: string;
+	items?: string[]; // chosen or newly written items of the step's exercise
+	tasks?: CoachTask[]; // E1 only: exercises the coach wrote
+}
 
-/** Keep only known, unpaused exercises, one step per exercise and language, with counts and words inside what was offered. Takes anything. */
+/** What the coach may schedule, and a ceiling that only stops a runaway reply: how much fits is decided by the session's length. */
+export const COACH_LIMITS: Record<string, number> = { A1: 20, A2: 8, A4: 8, A8: 10, B2: 60, B3: 8, E1: 12 };
+const MAX_STEPS = 12;
+
+const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
+const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+
+/** An exercise the coach wrote: plain text with a ceiling on every field, or nothing. Takes anything. */
+export function safeTask(raw: unknown): CoachTask | null {
+	const t = obj(raw);
+	const title = oneLine(typeof t.title === 'string' ? t.title : '').slice(0, 100);
+	const instruction = plain(t.instruction).slice(0, 1200);
+	if (!title || !instruction) return null;
+	const criteria = [...new Set(arr(t.criteria).map((c) => plain(c).replace(/\s+/g, ' ').slice(0, 160)).filter(Boolean))].slice(0, 5);
+	return { title, instruction, material: plain(t.material).slice(0, 3000), criteria, minutes: Math.max(1, Math.min(10, Math.round(Number(t.minutes)) || 3)) };
+}
+
+/** Keep only known, unpaused exercises, one step per exercise and language, with counts and items inside what was offered (id → "exercise:lang"). Takes anything. */
 export function safeSteps(raw: unknown, paused: Record<string, string>, offered: Map<string, string>): CoachStep[] {
 	const out: CoachStep[] = [];
-	for (const x of Array.isArray(raw) ? raw : []) {
-		if (!x || typeof x !== 'object') continue;
-		const s = x as Record<string, unknown>;
+	for (const x of arr(raw)) {
+		const s = obj(x);
 		const ex = typeof s.exercise === 'string' ? s.exercise : '';
-		if (!Object.hasOwn(COACH_LIMITS, ex) || paused[ex] || (s.lang !== 'en' && s.lang !== 'pt-PT')) continue;
-		if (out.some((o) => o.exercise === ex && o.lang === s.lang)) continue;
-		const count = Math.max(1, Math.min(COACH_LIMITS[ex], Math.round(Number(s.count)) || 1));
-		const ids = ex === 'A1' && Array.isArray(s.items) ? s.items.filter((id): id is string => typeof id === 'string') : [];
-		const items = [...new Set(ids)].filter((id) => offered.get(id) === s.lang).slice(0, count);
-		out.push({ exercise: ex, lang: s.lang, count, reason: oneLine(typeof s.reason === 'string' ? s.reason : '').slice(0, 300), ...(items.length ? { items } : {}) });
-		if (out.length === 5) break;
+		if (!Object.hasOwn(COACH_LIMITS, ex) || paused[ex]) continue;
+		const lang = ex === 'B2' ? 'mixed' : s.lang;
+		if (lang !== 'en' && lang !== 'pt-PT' && lang !== 'mixed') continue;
+		if ((lang === 'mixed') !== (ex === 'B2') || out.some((o) => o.exercise === ex && o.lang === lang)) continue;
+		const reason = oneLine(typeof s.reason === 'string' ? s.reason : '').slice(0, 300);
+		if (ex === 'E1') {
+			const same = (a: CoachTask, b: CoachTask) => a.title === b.title && a.instruction === b.instruction && a.material === b.material;
+			const tasks = arr(s.tasks).map(safeTask).filter((t): t is CoachTask => !!t).filter((t, i, all) => all.findIndex((o) => same(o, t)) === i).slice(0, COACH_LIMITS.E1);
+			if (tasks.length) out.push({ exercise: ex, lang, count: tasks.length, reason, tasks });
+		} else {
+			// reviews are the one step that may be set to none
+			const asked = s.count == null || s.count === '' ? (ex === 'B2' ? 10 : NaN) : Math.round(Number(s.count));
+			const count = Math.max(ex === 'B2' ? 0 : 1, Math.min(COACH_LIMITS[ex], Number.isFinite(asked) ? asked : 1));
+			const items = [...new Set(arr(s.items).filter((id): id is string => typeof id === 'string'))].filter((id) => offered.get(id) === `${ex}:${lang}`).slice(0, count);
+			out.push({ exercise: ex, lang, count, reason, ...(items.length ? { items } : {}) });
+		}
+		if (out.length === MAX_STEPS) break;
 	}
 	return out;
+}
+
+/** Items the coach wrote for a step: what the database may keep, so nothing that repeats the owner's text gets through. */
+export interface NewItem {
+	exercise: 'A1' | 'A2' | 'A4';
+	lang: 'en' | 'pt-PT';
+	target: string | null;
+	prompt: Record<string, unknown>;
+	pos?: string;
+}
+
+const str = (x: unknown, n: number) => oneLine(typeof x === 'string' ? x : '').slice(0, n).trim();
+const GAP = '___';
+
+export function safeNew(ex: string, lang: unknown, raw: unknown, texts: string[], uses: (text: string, word: string) => boolean): NewItem | null {
+	if (lang !== 'en' && lang !== 'pt-PT') return null;
+	const r = obj(raw);
+	let it: NewItem | null = null;
+	if (ex === 'A1') {
+		const target = str(r.word, 40).toLowerCase();
+		const definition = str(r.definition, 220);
+		const example = typeof r.example === 'string' ? oneLine(r.example.replace(/_{2,}/g, '\u2423')).slice(0, 220).replace(/\u2423/g, GAP) : '';
+		if (!/^[\p{L}][\p{L}'’ -]*$/u.test(target) || target.split(' ').length > 3 || !definition) return null;
+		if (uses(definition, target) || (example && uses(example, target))) return null; // it would give itself away
+		const accept = [target, ...arr(r.accept).map((a) => str(a, 40).toLowerCase()).filter((a) => a && !uses(`${definition} ${example}`, a))].slice(0, 5);
+		const n = Number(r.syllables);
+		it = { exercise: 'A1', lang, target, pos: str(r.pos, 10) || undefined, prompt: { definition, example: example.includes(GAP) ? example : '', accept, hints: Number.isInteger(n) && n > 0 && n < 10 ? { syllables: n } : {} } };
+	} else if (ex === 'A4') {
+		const target = str(r.word, 40);
+		const sentence = str(r.sentence, 260);
+		const register = str(r.register, 30).toLowerCase().replace(/[^a-z-]+/g, '-') || 'neutral';
+		if (!target || !sentence.toLowerCase().includes(target.toLowerCase())) return null;
+		it = { exercise: 'A4', lang, target, prompt: { sentence, register } };
+	} else if (ex === 'A2') {
+		const prompt = str(r.category, 80);
+		if (!prompt) return null;
+		it = { exercise: 'A2', lang, target: null, prompt: { kind: 'semantic', prompt } };
+	}
+	if (!it || sharesRun([it.target ?? '', ...Object.values(it.prompt).flat()].filter((v): v is string => typeof v === 'string'), texts)) return null;
+	return it;
+}
+
+/** Whether any of the new texts repeats five words in a row from the texts that were sent. */
+export function sharesRun(fresh: string[], texts: string[], n = 5): boolean {
+	const runs = (s: string) => {
+		const w = squash(s).split(' ').filter(Boolean);
+		return w.slice(0, Math.max(0, w.length - n + 1)).map((_, i) => w.slice(i, i + n).join(' '));
+	};
+	const known = new Set(texts.flatMap(runs));
+	return fresh.flatMap(runs).some((r) => known.has(r));
+}
+
+/** Plain text over several lines, for an exercise: no tags, links, embeds or code, nothing a note app would act on. */
+export function plain(s: unknown): string {
+	if (typeof s !== 'string') return '';
+	return s
+		.replace(/\r\n?|[\u2028\u2029]/g, '\n')
+		.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\ufeff]+/g, ' ')
+		// characters first: removing one must not join the halves of an address or a fence
+		.replace(/[<>`[\]|\\$]/g, '')
+		.replace(/~{2,}|%{2,}/g, (m) => m[0])
+		.replace(/\b[a-z][a-z0-9+.-]{1,20}:\/\/\S*|\bwww\.\S*/gi, '')
+		.replace(/[ \t]+/g, ' ')
+		.replace(/ ?\n ?/g, '\n')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
 }
 
 /**
@@ -36,8 +134,9 @@ export function safeSteps(raw: unknown, paused: Record<string, string>, offered:
 export function oneLine(s: string): string {
 	return s
 		.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\ufeff]+/g, ' ')
-		.replace(/\b[a-z][a-z0-9+.-]{1,20}:\/\/\S*|\bwww\.\S*/gi, '')
 		.replace(/[<>`[\]|\\$%{}*_]/g, '')
+		.replace(/~{2,}/g, '~')
+		.replace(/\b[a-z][a-z0-9+.-]{1,20}:\/\/\S*|\bwww\.\S*/gi, '')
 		.replace(/\s+/g, ' ')
 		.trim()
 		.replace(/^[#\-+=~\d.)!]+\s+/, '');

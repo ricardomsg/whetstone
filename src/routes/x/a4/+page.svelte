@@ -70,7 +70,7 @@
 		{/if}
 		<label for="why">Why, in one line</label>
 		<input id="why" bind:value={why} placeholder="What it says that the runner-up does not" />
-		<button class="primary lg block" style="margin-top:14px" onclick={submit} disabled={busy || filled.length < 2 || !pick || !why.trim()}>{busy ? 'Grading… about 10 seconds' : 'Submit'}</button>
+		<button class="primary lg block" style="margin-top:14px" onclick={submit} disabled={busy || filled.length < 2 || !pick || !why.trim()}>{busy ? 'Grading… up to half a minute' : 'Submit'}</button>
 		{#if filled.length < 2}<p class="tiny faint" style="text-align:center">At least two alternatives, a pick and a reason.</p>{/if}
 	{:else}
 		<Feedback attemptId={result.attemptId} score={result.score} feedback={result.judge ? { scores: result.judge.scores, evidence: result.judge.evidence, tips: result.judge.tips, rubric: result.judge.rubricId } : { note: 'Not graded: the judge is off or unavailable.' }} dim="PR" />

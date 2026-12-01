@@ -1,7 +1,8 @@
 import { json, error } from '@sveltejs/kit';
 import * as A2 from '$lib/server/exercises/a2';
 import { getRun, missingFluencyKind, usedItems } from '$lib/server/benchmark';
-import { chooseItem, countWhere } from '$lib/server/services';
+import { chooseItem, countWhere, getItem } from '$lib/server/services';
+import { plannedItem } from '$lib/server/planner';
 
 export const POST = async ({ request }) => {
 	const b = await request.json();
@@ -19,7 +20,11 @@ export const POST = async ({ request }) => {
 			if (!it) error(404, 'Benchmark set exhausted');
 			return json(A2.start(run.lang as any, { benchmarkRunId: b.bench, itemId: it.id }));
 		}
-		return json(A2.start(b.lang ?? 'en', { kind: b.kind, exclude: b.exclude ?? [], dailySessionId: b.ds ?? null }));
+		const lang = b.lang === 'pt-PT' ? 'pt-PT' : 'en';
+		// a round the learner switched away from is their choice, so the planned one is offered only first
+		const offer = plannedItem(b.ds, 'A2', lang);
+		const planned = offer && !b.exclude?.includes(offer) && (!b.kind || getItem(offer)?.prompt.kind === b.kind) ? offer : undefined;
+		return json(A2.start(lang, { itemId: planned, kind: b.kind, exclude: b.exclude ?? [], dailySessionId: b.ds ?? null }));
 	}
 	if (b.action === 'skip') return json(A2.skip(b.attemptId));
 	if (b.action === 'submit') return json(await A2.submit(b.attemptId, (b.words ?? []).map(String), Number(b.elapsedMs ?? 0)));

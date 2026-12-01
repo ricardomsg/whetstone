@@ -8,12 +8,13 @@ import { matchAnswer, sentenceUsesWord } from '$lib/core/text';
 import { gradeFromOutcome, GRADE_NAMES } from '$lib/core/srs';
 import { check, judge } from '../judge/run';
 import { getSettings } from '../settings';
-import { hintText, HINT_LABELS } from './a1';
+import { hintText, HINT_LABELS, safeReason, wordCheckPrompt } from './a1';
 import { hintText as a8HintText, HINT_LABELS_A8 } from './a8';
 import { matchTranslation, isTrap, isCue } from '$lib/core/translate';
 import {
 	createPersonalItem,
 	ensureCard,
+	zipfOf,
 	dueCards,
 	reviewsToday,
 	applyReview,
@@ -210,19 +211,40 @@ export function reviewHint(attemptId: string) {
 	return { level, label: HINT_LABELS[level - 1], text: hintText(it, level) };
 }
 
-export function reviewAnswer(attemptId: string, text: string | null) {
-	const a = getAttempt(attemptId);
+/** Anything the code cannot match goes to the judge. Without a verdict the answer is not counted, and the card waits. */
+export async function reviewAnswer(attemptId: string, text: string | null) {
+	let a = getAttempt(attemptId);
 	if (!a || a.exercise !== 'B2' || a.finishedAt) error(404, 'attempt not found');
 	const it = getItem(a.itemId!)!;
+	const answeredAt = Date.now();
 	const a8Miss = !!text && it.exercise === 'A8' && matchTranslation(text, it.target!, it.prompt.accept ?? []) !== 'exact' && (isTrap(text, it.prompt.trap) || isCue(text, it.prompt.cue));
-	const m = !text || a8Miss ? 'none' : (it.exercise === 'A8' ? matchTranslation : matchAnswer)(text, it.target!, it.prompt.accept ?? []);
-	const correct = m === 'exact' || m === 'accent' || m === 'typo' || m === 'form';
-	const input: Record<string, any> = { ...a.input, answers: [...(a.input?.answers ?? []), { text, at: Date.now() - a.startedAt, m }] };
-	if (!correct && text && input.answers.length < 3 && !input.revealed) {
-		patchAttempt(attemptId, { input });
-		return { correct: false, retry: true };
+	const isWord = (w: string) => zipfOf(w, it.lang) != null;
+	let m: string = !text || a8Miss ? 'none' : it.exercise === 'A8' ? matchTranslation(text, it.target!, it.prompt.accept ?? []) : matchAnswer(text, it.target!, it.prompt.accept ?? [], isWord);
+	let note = '';
+	if (m === 'none' && text && it.exercise !== 'A8') {
+		const r = await check('b2-check', z.object({ verdict: z.enum(['spelling', 'form', 'equal', 'close', 'wrong']), reason: z.string() }), wordCheckPrompt(it.lang), { definition: it.prompt.definition, example: it.prompt.example, target: it.target, answer: text }, { attemptId });
+		// a hint, a reveal or another answer may have come in while the judge was reading
+		const now = getAttempt(attemptId)!;
+		if (now.finishedAt || now.input?.computedGrade) error(409, 'already answered');
+		a = now;
+		if (a.input?.revealed) m = 'none';
+		else if (r?.verdict === 'spelling') m = 'typo';
+		else if (r?.verdict === 'form') m = 'form';
+		else if (!r || r.verdict === 'equal') {
+			// A word that fits as well, or one nobody could check, is not a miss: it costs nothing, but the card still asks for its own word.
+			const free = r ? 'equal' : 'unchecked';
+			patchAttempt(attemptId, { input: { ...a.input, judgeMs: (a.input?.judgeMs ?? 0) + Date.now() - answeredAt, answers: [...(a.input?.answers ?? []), { text, at: answeredAt - a.startedAt, m: free }] } });
+			return { correct: false, retry: true, free: true, note: r ? 'That fits too. This card is after another word.' : 'That is not the word as written, and whether it counts could not be checked just now. It is not held against you.' };
+		} else note = safeReason(r.reason, it);
 	}
-	const latencyMs = Date.now() - a.startedAt;
+	const spent = a.input?.judgeMs ?? 0; // the judge's own time is not the learner's
+	const correct = m === 'exact' || m === 'accent' || m === 'typo' || m === 'form';
+	const input: Record<string, any> = { ...a.input, judgeMs: spent + Date.now() - answeredAt, answers: [...(a.input?.answers ?? []), { text, at: answeredAt - a.startedAt, m }] };
+	if (!correct && text && input.answers.filter((x: any) => x.m !== 'equal' && x.m !== 'unchecked').length < 3 && !input.revealed) {
+		patchAttempt(attemptId, { input });
+		return { correct: false, retry: true, note };
+	}
+	const latencyMs = Math.max(0, answeredAt - a.startedAt - spent);
 	const revealed = !!input.revealed || !correct;
 	const grade = gradeFromOutcome({ correct, hints: a.hintsUsed, latencyMs, revealed });
 	patchAttempt(attemptId, { input: { ...input, computedGrade: grade, correct, latencyMs } });

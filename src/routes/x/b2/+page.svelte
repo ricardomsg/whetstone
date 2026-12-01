@@ -11,7 +11,8 @@
 	let answer = $state('');
 	let hints = $state<any[]>([]);
 	let res = $state<any>(null);
-	let retry = $state(false);
+	let retry = $state<{ free?: boolean; note?: string } | null>(null);
+	let busy = $state(false);
 	let err = $state('');
 	let input: HTMLInputElement | undefined = $state();
 	const G = [
@@ -26,7 +27,7 @@
 		res = null;
 		answer = '';
 		hints = [];
-		retry = false;
+		retry = null;
 		try {
 			cur = await post('/api/b2', { action: 'next', lang, ds });
 			await tick();
@@ -38,12 +39,19 @@
 	onMount(() => next());
 
 	async function submit(giveUp = false) {
-		const r = await post('/api/b2', { action: 'answer', attemptId: cur.attemptId, text: giveUp ? null : answer });
-		if (r.retry) {
-			retry = true;
-			answer = '';
-			input?.focus();
-		} else res = r;
+		if (busy) return;
+		busy = true;
+		try {
+			const r = await post('/api/b2', { action: 'answer', attemptId: cur.attemptId, text: giveUp ? null : answer });
+			if (r.retry) {
+				retry = r;
+				answer = '';
+				input?.focus();
+			} else res = r;
+		} catch (e) {
+			err = String(e);
+		}
+		busy = false;
 	}
 	async function hint() {
 		const r = await post('/api/b2', { action: 'hint', attemptId: cur.attemptId });
@@ -80,12 +88,12 @@
 		{#if cur.mode === 'gap'}<p class="muted small">{cur.definition}</p>{/if}
 	</div>
 	{#if !res}
-		<form class="answer" onsubmit={(e) => (e.preventDefault(), submit())}><input bind:this={input} class="big-input" bind:value={answer} placeholder="Type the word…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" /><button class="primary lg" type="submit" disabled={!answer.trim()} aria-label="Check"><ArrowRight size={20} /></button></form>
-		{#if retry}<p class="flash warn">Not it. Try again, take a hint, or reveal.</p>{/if}
+		<form class="answer" onsubmit={(e) => (e.preventDefault(), submit())}><input bind:this={input} class="big-input" bind:value={answer} placeholder="Type the word…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" /><button class="primary lg" type="submit" disabled={!answer.trim() || busy} aria-label="Check"><ArrowRight size={20} /></button></form>
+		{#if busy}<p class="muted small">Checking…</p>{:else if retry}<p class="flash warn">{retry.free ? retry.note : `Not it. ${retry.note ?? ''} Try again, take a hint, or reveal.`}</p>{/if}
 		<div class="row" style="margin-top:8px">
-			<button onclick={hint}>{hints.length >= 4 ? 'Reveal' : `Hint ${hints.length + 1}`}</button>
+			<button onclick={hint} disabled={busy}>{hints.length >= 4 ? 'Reveal' : `Hint ${hints.length + 1}`}</button>
 			<span class="spacer"></span>
-			<button class="ghost" onclick={() => submit(true)}>Show the word</button>
+			<button class="ghost" disabled={busy} onclick={() => submit(true)}>Show the word</button>
 		</div>
 		{#if hints.length}<ol class="hints">{#each hints as h}<li><span class="muted">{h.label}:</span> {h.text}</li>{/each}</ol>{/if}
 	{:else}

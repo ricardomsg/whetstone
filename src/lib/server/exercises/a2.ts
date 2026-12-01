@@ -65,15 +65,17 @@ export async function submit(attemptId: string, words: string[], elapsedMs: numb
 				`SELECT json_extract(a.metrics, '$.valid') v FROM attempt a JOIN item i ON i.id = a.item_id
 				 WHERE a.exercise = 'A2' AND a.lang = ? AND json_extract(i.prompt, '$.kind') = ? AND a.finished_at IS NOT NULL AND a.id != ?
 				 AND COALESCE(json_extract(a.metrics, '$.validated'), 1) = 1
+				 AND (i.source = 'coach') = ?
 				 ORDER BY a.started_at DESC LIMIT 10`
 			)
-			.all(a.lang, kind, attemptId) as { v: number }[]
+			.all(a.lang, kind, attemptId, it.source === 'coach' ? 1 : 0) as { v: number }[]
 	).map((r) => r.v);
 	// An unchecked round is practice: it has no score, and it never moves a rating, a baseline or a benchmark.
 	const score = validated ? scoreFluency(m.valid, baseline) : null;
 	const baselineMean = baseline.length ? +(baseline.reduce((x, y) => x + y, 0) / baseline.length).toFixed(1) : null;
 	finishAttempt(attemptId, { state: 'done', input: { words }, timings: { elapsedMs }, metrics: { ...m, kind, prompt: it.prompt.prompt, baselineMean, validated }, scores: score == null ? {} : { FL: score } });
-	if (score != null && !a.benchmarkRunId) rate('FL', a.lang, it.id, score / 100, attemptId);
+	// a category the coach wrote may be narrow: it is compared only with others of its kind, and moves no rating
+	if (score != null && !a.benchmarkRunId && it.source !== 'coach') rate('FL', a.lang, it.id, score / 100, attemptId);
 	return { score, metrics: m, baselineMean, baselineN: baseline.length, validated, kind, prompt: it.prompt.prompt };
 }
 

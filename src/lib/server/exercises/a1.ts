@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { error } from '@sveltejs/kit';
-import { matchAnswer, sentenceUsesWord } from '$lib/core/text';
+import { matchAnswer, sentenceUsesWord, stripAccents } from '$lib/core/text';
 import { scoreA1 } from '$lib/core/scoring';
 import { check } from '../judge/run';
 import { getSettings } from '../settings';
-import { chooseItem, recentItems, getItem, startAttempt, getAttempt, patchAttempt, finishAttempt, rate, ensureCard, markSticky, countWhere, type ItemRow } from '../services';
+import { zipfOf, chooseItem, recentItems, getItem, startAttempt, getAttempt, patchAttempt, finishAttempt, rate, ensureCard, markSticky, countWhere, type ItemRow } from '../services';
 import type { Lang } from '../db/schema';
 
 // A1 — Definition → Word. The answer never reaches the browser before the reveal,
@@ -37,6 +37,21 @@ export function hintText(it: ItemRow, level: number): string {
 			return target;
 	}
 }
+
+/** Shared by Definition → word and Review: is an answer the code could not match the same word, an equal, or not it? */
+export const wordCheckPrompt = (lang: Lang) => `You check one answer in an exercise where the learner reads a definition (and a sentence with a gap) and must produce the word. The answer did not match the target letter for letter. Decide:
+- "spelling": the learner has the word and only misspelt it. Read what they typed aloud: it must sound like the target, or be an obvious slip of the keys. A guess at the sound with a wrong vowel or ending, a different word, or an invented one that merely starts like the target shows they do not have it yet: that is "wrong" or "close".
+- "form": the target in another form (inflected, plural, or from the same root with the same meaning).
+- "equal": a different word that fits this definition, and the gap when there is one, as well as the target. Put it into the sentence and read it as a native reader would. Accept a word a careful writer could really have used; do not refuse it for lacking a nuance the definition does not state.
+- "close": related, but a reader would notice it is broader, weaker or off in sense.
+- "wrong": it does not fit.
+"reason" is one short sentence to the learner that says what their word means that the definition does not ask for, or the reverse. State only what is true of these words, and never write the target or a word from its root. ${lang === 'pt-PT' ? 'The words are European Portuguese; write the reason in European Portuguese.' : 'The words are English.'}
+Reply as {"verdict": "spelling" | "form" | "equal" | "close" | "wrong", "reason": ""}.`;
+
+const letters = (s: string) => stripAccents(s.toLowerCase()).replace(/[^a-z]/g, '');
+/** A reason that names the answer, inside another word or spelt out, would give it away. */
+export const safeReason = (reason: string, it: ItemRow) =>
+	[it.target ?? '', ...((it.prompt.accept as string[]) ?? [])].some((w) => w && (sentenceUsesWord(reason, w) || (letters(w).length >= 4 && letters(reason).includes(letters(w))))) ? '' : reason;
 
 export const HINT_LABELS = ['Syllables and stress', 'First sound', 'Sounds like', 'Last sound', 'Reveal'];
 
@@ -94,8 +109,8 @@ function load(attemptId: string) {
 export async function answer(attemptId: string, text: string) {
 	const { a, it, input } = load(attemptId);
 	if (input.awaitingSentence) error(409, 'write the sentence first');
-	const m = matchAnswer(text, it.target!, (it.prompt.accept as string[]) ?? []);
-	let verdict: 'correct' | 'near_miss' | 'synonym' | 'close' | 'wrong';
+	const m = matchAnswer(text, it.target!, (it.prompt.accept as string[]) ?? [], (w) => zipfOf(w, it.lang) != null);
+	let verdict: 'correct' | 'near_miss' | 'synonym' | 'close' | 'wrong' | 'unchecked';
 	let note = '';
 	if (m === 'exact' || m === 'accent' || m === 'typo') {
 		verdict = 'correct';
@@ -106,13 +121,16 @@ export async function answer(attemptId: string, text: string) {
 	} else {
 		const r = await check(
 			'a1-synonym',
-			z.object({ verdict: z.enum(['equal', 'close', 'wrong']), reason: z.string() }),
-			`You check answers to a definition-to-word exercise. Decide whether the learner's answer fits the definition EQUALLY well as the target word ("equal"), is related but less precise or a different sense ("close"), or does not fit ("wrong"). Be strict: "equal" only when a careful writer could use either word for this definition. Language: ${it.lang === 'pt-PT' ? 'European Portuguese' : 'English'}. Never reveal the target in the reason.`,
+			z.object({ verdict: z.enum(['spelling', 'form', 'equal', 'close', 'wrong']), reason: z.string() }),
+			wordCheckPrompt(it.lang),
 			{ definition: it.prompt.definition, example: it.prompt.example, target: it.target, answer: text },
 			{ attemptId }
 		);
-		verdict = r?.verdict === 'equal' ? 'synonym' : r?.verdict === 'close' ? 'close' : 'wrong';
-		note = r?.reason ?? '';
+		// No verdict is not a wrong answer: the model is off or unreachable, so nothing is held against the learner.
+		verdict = !r ? 'unchecked' : r.verdict === 'equal' ? 'synonym' : r.verdict === 'spelling' ? 'correct' : r.verdict === 'form' ? 'near_miss' : r.verdict;
+		note = r ? safeReason(r.reason, it) : 'That is not the word, but whether it also fits could not be checked just now.';
+		if (verdict === 'correct') note = `Spelling: "${it.target}".`;
+		if (verdict === 'near_miss') note = `Right word, different form: "${it.target}".`;
 		if (verdict === 'synonym') note = `Accepted as an equally good fit. The intended word was "${it.target}".`;
 	}
 	const answers = [...input.answers, { text, at: Date.now() - a.startedAt, verdict }];
@@ -159,7 +177,7 @@ export async function sentence(attemptId: string, text: string) {
 	const r = await check(
 		'a1-sentence',
 		z.object({ ok: z.boolean(), feedback: z.string() }),
-		`A learner just retrieved a word and wrote an original sentence with it. Check that the word is used with the meaning of the definition and in a grammatical way. ok=false only for a real misuse. feedback: one short sentence, specific. Language: ${it.lang === 'pt-PT' ? 'European Portuguese' : 'English'}.`,
+		`A learner just retrieved a word and wrote a sentence with it. ok is false only when a careful native reader would say the word is misused: the wrong meaning, the wrong part of speech, or a construction the word does not take. Clumsy style, a missing comma or an unusual but correct sentence is ok. "feedback" is one short, specific sentence: when ok is false, what is wrong and a corrected version; when it is true, a more natural wording if there is a real one, otherwise what the sentence gets right. Never invent a fault, and check that every correction you give is itself right. Language: ${it.lang === 'pt-PT' ? 'European Portuguese' : 'English'}. Reply as {"ok": true | false, "feedback": ""}.`,
 		{ word: it.target, definition: it.prompt.definition, sentence: text },
 		{ attemptId }
 	);
