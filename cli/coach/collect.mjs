@@ -14,6 +14,7 @@
 // Writes <out>/<day>.<host>.json, readable by its owner only. That file is everything the coach can send:
 // the app never sees the sources. --counts prints how much was kept and dropped and writes nothing; no text is ever printed.
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { homedir, hostname } from 'node:os';
 import { basename, join } from 'node:path';
 import { posts, promptFile, typedMessage, voiceEntry, writtenEntry } from './extract.mjs';
@@ -56,12 +57,16 @@ const items = [];
 const dropped = {};
 const drop = (why) => (dropped[why] = (dropped[why] ?? 0) + 1);
 const seen = new Set();
-function keep(source, text, id) {
+function keep(source, text, { id, c } = {}) {
+	// inside a conversation, saying a thing again is the clearest sign it was not understood: never a duplicate there
 	const key = text.toLowerCase().replace(/\s+/g, ' ');
-	if (!text || seen.has(key)) return;
-	seen.add(key);
-	items.push({ source, text, ...(id ? { id } : {}) });
+	if (!text || (!c && seen.has(key))) return;
+	if (!c) seen.add(key);
+	items.push({ source, text, ...(id ? { id } : {}), ...(c ? { c, ...(gaps.delete(c) ? { gap: true } : {}) } : {}) });
 }
+/** Which conversation a message belongs to, as a label that says nothing about it: the order inside one shows what had to be said again. */
+const gaps = new Set(); // conversations whose last message was left out, so the next one is not taken for an answer to the one before
+const conversation = (k) => createHash('sha256').update(`${host}|${k}`).digest('hex').slice(0, 12);
 
 const failed = [];
 for (const s of cfg.sources) try {
@@ -80,7 +85,7 @@ for (const s of cfg.sources) try {
 		// "server" holds imported history, and agents, schedules and delegated work are marked as such.
 		const rows = db
 			.prepare(
-				`SELECT payload_json FROM orchestration_v2_projection_messages
+				`SELECT thread_id, payload_json FROM orchestration_v2_projection_messages
 				 WHERE role = 'user' AND created_at >= ? AND created_at < ?
 				   AND json_extract(payload_json, '$.createdBy') = 'user'
 				   AND json_extract(payload_json, '$.creationSource') IN ('web', 'mobile')
@@ -93,8 +98,10 @@ for (const s of cfg.sources) try {
 		db.close();
 		for (const r of rows) {
 			const msg = typedMessage(JSON.parse(r.payload_json).text ?? '');
-			if (msg.drop) drop(msg.drop);
-			else keep('message', msg.text);
+			const c = conversation(r.thread_id);
+			if (msg.correction) keep('message', msg.correction, { c });
+			else if (msg.drop) (drop(msg.drop), gaps.add(c));
+			else keep('message', msg.text, { c });
 		}
 	} else if (s.type === 'prompts') {
 		const earlier = new Set();
@@ -105,11 +112,14 @@ for (const s of cfg.sources) try {
 		// never further back than the files that remember what was taken are kept
 		const since = from - Math.min(s.lateDays ?? 0, (cfg.keepDays ?? 14) - 1) * 86_400_000;
 		for (const f of files(s.dir))
-			for (const p of promptFile(readFileSync(f, 'utf8'))) {
+			for (const p of promptFile(readFileSync(f, 'utf8')).sort((a, b) => a.at - b.at)) {
 				if (p.at < since || p.at >= to || earlier.has(p.id)) continue;
 				const msg = typedMessage(p.raw);
-				if (msg.drop) drop(msg.drop);
-				else keep(p.at >= from ? 'message' : 'late', msg.text, p.id);
+				const c = conversation(f); // one file is one session
+				const source = p.at >= from ? 'message' : 'late';
+				if (msg.correction) keep(source, msg.correction, { id: p.id, c });
+				else if (msg.drop) (drop(msg.drop), gaps.add(c));
+				else keep(source, msg.text, { id: p.id, c });
 			}
 	} else throw new Error('unknown source type');
 } catch (e) {

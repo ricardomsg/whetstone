@@ -6,6 +6,7 @@ export interface CoachTask {
 	material: string; // text to work on, may be empty
 	criteria: string[]; // what the answer is judged on
 	minutes: number;
+	kind: 'writing' | 'prompt' | 'other'; // a prompt is judged by what a reader with only the answer understands
 }
 
 export interface CoachStep {
@@ -31,7 +32,7 @@ export function safeTask(raw: unknown): CoachTask | null {
 	const instruction = plain(t.instruction).slice(0, 1200);
 	if (!title || !instruction) return null;
 	const criteria = [...new Set(arr(t.criteria).map((c) => plain(c).replace(/\s+/g, ' ').slice(0, 160)).filter(Boolean))].slice(0, 5);
-	return { title, instruction, material: plain(t.material).slice(0, 3000), criteria, minutes: Math.max(1, Math.min(10, Math.round(Number(t.minutes)) || 3)) };
+	return { title, instruction, material: plain(t.material).slice(0, 3000), criteria, minutes: Math.max(1, Math.min(10, Math.round(Number(t.minutes)) || 3)), kind: t.kind === 'writing' || t.kind === 'prompt' ? t.kind : 'other' };
 }
 
 /** Keep only known, unpaused exercises, one step per exercise and language, with counts and items inside what was offered (id → "exercise:lang"). Takes anything. */
@@ -108,7 +109,9 @@ export function sharesRun(fresh: string[], texts: string[], n = 5): boolean {
 		return w.slice(0, Math.max(0, w.length - n + 1)).map((_, i) => w.slice(i, i + n).join(' '));
 	};
 	const known = new Set(texts.flatMap(runs));
-	return fresh.flatMap(runs).some((r) => known.has(r));
+	// a text shorter than a run is protected whole
+	const short = texts.map(squash).filter((t) => t.length >= 12 && t.split(' ').length >= 3 && t.split(' ').length < n);
+	return fresh.flatMap(runs).some((r) => known.has(r)) || fresh.some((f) => short.some((t) => ` ${squash(f)} `.includes(` ${t} `)));
 }
 
 /** Plain text over several lines, for an exercise: no tags, links, embeds or code, nothing a note app would act on. */
@@ -197,4 +200,43 @@ export function fiveOClock(date: string, tz: string): number {
 		t += (5 - w.hour) * 3600_000 + (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${w.date}T00:00:00Z`));
 	}
 	return t;
+}
+
+/** Marks a review written under these rules, so one written under older ones is never used as a comparison. */
+const BASIS = 'Writing judged as writing, prompts by whether they were understood.';
+export const basis = (day: string) => `${BASIS} Day reviewed: ${day}.`;
+
+/** The day a review read, or null when it was written under older rules. */
+export function reviewedDay(md: string): string | null {
+	const at = md.indexOf(BASIS);
+	return at < 0 ? null : (md.slice(at).match(/Day reviewed: (\d{4}-\d{2}-\d{2})\./)?.[1] ?? null);
+}
+
+export interface Misread {
+	said: string;
+	then: string;
+	missing: string;
+	better: string;
+}
+
+/** A prompt counts as misunderstood only when both lines are really there, the correction right for it, in one conversation, with no message missing before it. */
+export function provenMisreads(raw: unknown, conversations: string[][], gap = ''): Misread[] {
+	const text = (x: unknown) => (typeof x === 'string' ? x.slice(0, 400).trim() : '');
+	const seen = new Set<string>();
+	const follows = (then: string, message: string) => (squash(then).split(' ').length < 4 ? squash(then) !== '' && squash(then) === squash(message) : isQuoteFrom(then, [message]));
+	return arr(raw)
+		.map(obj)
+		.map((m) => ({ said: text(m.said), then: text(m.then), missing: text(m.missing), better: text(m.better) }))
+		.filter((m) => {
+			if (!m.missing) return false;
+			for (const [n, c] of conversations.entries()) {
+				const i = c.findIndex((t) => t !== gap && isQuoteFrom(m.said, [t]));
+				if (i < 0 || !c.some((u, j) => j > i && u !== gap && c[j - 1] !== gap && follows(m.then, u))) continue;
+				if (seen.has(`${n}:${i}`)) return false;
+				seen.add(`${n}:${i}`);
+				return true;
+			}
+			return false;
+		})
+		.slice(0, 5);
 }

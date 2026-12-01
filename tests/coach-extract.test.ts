@@ -106,3 +106,8 @@ it('stays fast on hostile input', () => {
 		}
 	expect(Date.now() - t0).toBeLessThan(4000);
 });
+
+describe('a few words that correct the agent', () => {
+	it.each(['no, not that', 'I meant the other', 'Wrong one', 'não, outro', 'no, that\u2019s wrong', 'W no, not that', 'stop'])('keeps %j as evidence', (t) => expect(typedMessage(t)).toMatchObject({ drop: 'too short', correction: expect.any(String) }));
+	it.each(['yes please', 'correct horse', 'no Xk9$2pQ', 'no a1b2c3', 'q1-1', 'no, swordfish', 'no, four two', 'wait, a b c d e f', 'stop Maria Silva', 'No results found.', 'not authorized', 'No such file', 'No worries, thanks', 'not bad, thanks'])('keeps nothing of %j', (t) => expect(typedMessage(t).correction).toBeUndefined());
+});

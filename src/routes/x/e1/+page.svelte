@@ -49,6 +49,7 @@
 		<div class="row"><b>{cur.task.title}</b><span class="spacer"></span><span class="tiny faint num">about {cur.task.minutes} min</span></div>
 		<p class="pre">{cur.task.instruction}</p>
 		{#if cur.task.material}<blockquote class="pre">{cur.task.material}</blockquote>{/if}
+		{#if cur.task.kind === 'prompt'}<p class="small muted">An assistant that sees only your answer will say what it understood. Grammar does not count.</p>{/if}
 		{#if cur.task.criteria.length}<p class="small muted">Judged on: {cur.task.criteria.join(' · ')}</p>{/if}
 	</div>
 	{#if err}<p class="flash bad">{err}</p>{/if}
@@ -58,6 +59,7 @@
 		<button class="primary lg block" style="margin-top:12px" onclick={submit} disabled={busy || !answer.trim()}>{busy ? 'Grading… up to half a minute' : 'Submit'}</button>
 	{:else}
 		<Feedback attemptId={res.attemptId} score={res.score} feedback={{ note: res.grade.verdict, tips: res.grade.next ? [res.grade.next] : [] }} dim="STR" details={false} />
+		{#if res.understood}<div class="panel"><div class="eyebrow">What an assistant understood</div><p class="pre">{res.understood}</p>{#each res.unclear as u}<p class="small muted">Had to guess: {u}</p>{/each}</div>{/if}
 		<div class="panel">
 			{#each res.grade.scores as s}
 				<div class="crit"><div class="row nowrap"><span class="small">{s.criterion}</span><span class="spacer"></span><span class="tiny faint num">{s.score}/5</span></div><div class="small muted">{s.why}</div></div>

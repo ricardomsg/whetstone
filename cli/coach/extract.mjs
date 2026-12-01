@@ -207,7 +207,18 @@ export function promptFile(md) {
 	return out;
 }
 
-/** A message typed or dictated to an agent. Any sign of a paste drops all of it. @param {string} raw @returns {{ text?: string, drop?: string }} */
+// A few words that answer what the agent just did. Too short to judge, but they show whether the message before was understood.
+// A closed list of words, so a password, a name, a code or a pasted error can never pass as one.
+const OPENS = /^(?:no|nope|not|wrong|that's not|that isn't|thats not|i meant|i said|i mean|i asked|undo|revert|stop|wait|não|errado)\b/;
+const ALLOWED = new Set("no nope not wrong that that's thats this these those it its it's is isn't isnt was wasn't the a one ones other older newer old new first last second i me my meant mean said asked wanted want for to undo revert stop wait again instead still don't dont do did didn't what way like before after not yet please dude bro não isso este esse essa isto outro outra era errado quero queria o".split(' '));
+/** @param {string} raw */
+function correction(raw) {
+	const t = raw.replace(/[‘’]/g, "'").replace(/^[WP] (?=\S)/, '').toLowerCase();
+	const words = t.match(/[\p{L}']+/gu) ?? [];
+	return OPENS.test(t) && /^[\p{L}' ,.!?]+$/u.test(t) && words.length <= 8 && words.every((w) => ALLOWED.has(w));
+}
+
+/** A message typed or dictated to an agent. Any sign of a paste drops all of it. @param {string} raw @returns {{ text?: string, drop?: string, correction?: string }} */
 export function typedMessage(raw) {
 	if (raw.length > 20_000) return { drop: 'too long to be typed' };
 	const t = clean(raw);
@@ -222,6 +233,6 @@ export function typedMessage(raw) {
 	const text = prose(t.split('\n').map((l) => l.trim()).join('\n'));
 	if (hasSecret(bare(t))) return { drop: 'possible secret' };
 	if (text.length > 4000) return { drop: 'too long to be typed' };
-	if ((text.match(/\p{L}{2,}/gu) ?? []).length < 4) return { drop: 'too short' };
+	if ((text.match(/\p{L}{2,}/gu) ?? []).length < 4) return { drop: 'too short', ...(correction(text) ? { correction: text } : {}) };
 	return { text };
 }

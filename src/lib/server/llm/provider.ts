@@ -67,6 +67,43 @@ async function openaiCompatible(base: string, key: string, model: string, req: C
 	};
 }
 
+/** Puts a streamed reply back together. One that does not end is paid for and is not an answer, so it counts as cut off. */
+async function fromStream(res: Response): Promise<any> {
+	const blocks: { type: string; text: string }[] = [];
+	const d: any = { usage: {} };
+	const use = (u: any) => ['input_tokens', 'output_tokens'].forEach((k) => typeof u?.[k] === 'number' && (d.usage[k] = u[k]));
+	let failed: unknown = new Error('anthropic: the reply was cut off on the way');
+	const event = (line: string) => {
+		if (!line.startsWith('data:')) return;
+		const e = JSON.parse(line.slice(5));
+		if (e.type === 'message_start') {
+			d.model = e.message?.model;
+			use(e.message?.usage);
+		} else if (e.type === 'content_block_start') blocks[e.index] = { type: e.content_block?.type, text: e.content_block?.text ?? '' };
+		else if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') blocks[e.index].text += e.delta.text;
+		else if (e.type === 'message_delta') {
+			if (e.delta?.stop_reason) d.stop_reason = e.delta.stop_reason;
+			use(e.usage);
+		} else if (e.type === 'message_stop') failed = null;
+		else if (e.type === 'error') throw new Error(`anthropic ${e.error?.type}: ${String(e.error?.message).slice(0, 200)}`);
+	};
+	try {
+		let rest = '';
+		const text = new TextDecoder();
+		for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+			const lines = (rest + text.decode(chunk, { stream: true })).split('\n');
+			rest = lines.pop()!;
+			lines.forEach(event);
+		}
+		event(rest);
+	} catch (e) {
+		failed = e;
+	}
+	// nothing was produced, so it may be tried again
+	if (failed && !d.usage.input_tokens) throw failed;
+	return { ...d, content: blocks.filter(Boolean), stop_reason: failed ? 'max_tokens' : d.stop_reason };
+}
+
 async function anthropic(model: string, req: CompleteRequest) {
 	const system = req.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
 	const messages = req.messages.filter((m) => m.role !== 'system');
@@ -82,6 +119,9 @@ async function anthropic(model: string, req: CompleteRequest) {
 	} else {
 		body.temperature = req.temperature ?? 0.1;
 	}
+	// The coach's reply takes minutes: streamed, it is not lost to the 300 s Node waits for a first byte.
+	const stream = req.role === 'coach';
+	if (stream) body.stream = true;
 	const res = await fetch('https://api.anthropic.com/v1/messages', {
 		method: 'POST',
 		headers: {
@@ -91,11 +131,11 @@ async function anthropic(model: string, req: CompleteRequest) {
 			...(env.anthropicWorkspaceId ? { 'anthropic-workspace-id': env.anthropicWorkspaceId } : {})
 		},
 		body: JSON.stringify(body),
-		// a drill waits for a quick check, so it gives up soon; Node's own fetch gives up at 300 s
-		signal: AbortSignal.timeout(req.role === 'coach' || (req.think && req.maxTokens) ? 285_000 : req.think ? 120_000 : 40_000)
+		// a drill waits for a quick check, so it gives up soon; Node's own fetch gives up at 300 s without a byte
+		signal: AbortSignal.timeout(stream ? 600_000 : (req.think && req.maxTokens) ? 285_000 : req.think ? 120_000 : 40_000)
 	});
 	if (!res.ok) throw new Error(`anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`);
-	const d: any = await res.json();
+	const d: any = stream ? await fromStream(res) : await res.json();
 	// A refusal will be refused again, so it ends the call instead of being retried as an unreadable reply.
 	if (d.stop_reason === 'refusal') throw new LlmUnavailable(`${model} declined the request`);
 	return {
