@@ -20,6 +20,10 @@ const HELP = `ww — Whetstone CLI
   ww word WORD ["sentence"] [--pt]   Add a word to the inbox.
   ww pt "english word" ["what you were saying"]   Only the English came: find it in Portuguese.
   ww sessions                 Recent sessions and their latest notes.
+  ww feedback [--all] [--coach] [--json]   Feedback filed from the chat that waits for work on the app.
+  ww feedback show ID         One item in full, with the page and attempts it is about.
+  ww feedback done ID "what was done"   Close it; the chat shows the outcome.
+  ww feedback drop ID ["why"]           Close it without doing it.
 
 Config: WS_URL, WS_API_TOKEN (env or ${cfgPath}).`;
 
@@ -29,7 +33,7 @@ function parse(argv) {
 		const a = argv[i];
 		if (a.startsWith('--')) {
 			const k = a.slice(2);
-			if (['pt', 'en', 'help'].includes(k)) flags[k] = true;
+			if (['pt', 'en', 'help', 'all', 'coach', 'json'].includes(k)) flags[k] = true;
 			else flags[k] = argv[++i];
 		} else pos.push(a);
 	}
@@ -120,6 +124,33 @@ switch (cmd) {
 			const mins = s.lastActivity ? Math.round((Date.now() - s.lastActivity) / 60000) : null;
 			const age = mins == null ? '' : mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.round(mins / 60)}h` : `${Math.round(mins / 1440)}d`;
 			console.log(`${age.padStart(4)}  ${(s.title ?? s.id).slice(0, 60).padEnd(60)}  ${s.note ? 'note ✓' : ''}`);
+		}
+		break;
+	}
+	case 'feedback': {
+		const [sub, id, ...rest] = pos;
+		const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+		if (sub === 'show') {
+			if (!id) (console.error('Usage: ww feedback show ID'), process.exit(2));
+			const { item: f } = await api('GET', `/api/feedback?id=${encodeURIComponent(id)}`);
+			if (flags.json) console.log(JSON.stringify(f, null, 1));
+			else {
+				console.log(`${f.id}  ${f.route}  ${f.status}  ${day(f.createdAt)}\n${f.title}\n\n${f.body}`);
+				if (f.context?.about) console.log(`\nSaid on: ${f.context.about} (${f.context.path})`);
+				if (f.context?.attempts?.length) console.log(`Attempts: ${f.context.attempts.map((a) => `${URL_}/history/${a}`).join('  ')}`);
+				if (f.resolution) console.log(`\nOutcome: ${f.resolution}`);
+			}
+		} else if (sub === 'done' || sub === 'drop') {
+			const resolution = rest.join(' ');
+			if (!id || (sub === 'done' && !resolution)) (console.error(`Usage: ww feedback ${sub} ID ${sub === 'done' ? '"what was done"' : '["why"]'}`), process.exit(2));
+			const { item: f } = await api('POST', '/api/feedback', { id, action: sub, resolution });
+			console.log(`${f.status}: ${f.title}`);
+		} else {
+			const q = `/api/feedback?route=${flags.coach ? 'coach' : 'code'}${flags.all ? '&status=all' : ''}`;
+			const { items } = await api('GET', q);
+			if (flags.json) console.log(JSON.stringify(items, null, 1));
+			else if (!items.length) console.log('Nothing waiting.');
+			else for (const f of items) console.log(`${f.id}  ${f.status.padEnd(7)}  ${day(f.createdAt)}  ${f.title}`);
 		}
 		break;
 	}

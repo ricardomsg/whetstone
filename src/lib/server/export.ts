@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { sqlite } from './db';
 
-export const EXPORT_TABLES = ['user_settings', 'daily_checkin', 'rubric', 'item', 'attempt', 'judge_eval', 'score_override', 'skill_rating', 'skill_rating_history', 'card', 'review_log', 'vocab_entry', 'tot_log', 'work_session', 'resume_note', 'resume_attempt', 'thread', 'thread_keypoint', 'thread_practice', 'daily_session', 'benchmark_run', 'llm_usage'];
+export const EXPORT_TABLES = ['user_settings', 'daily_checkin', 'rubric', 'item', 'attempt', 'judge_eval', 'score_override', 'skill_rating', 'skill_rating_history', 'card', 'review_log', 'vocab_entry', 'tot_log', 'work_session', 'resume_note', 'resume_attempt', 'thread', 'thread_keypoint', 'thread_practice', 'daily_session', 'benchmark_run', 'llm_usage', 'chat_message', 'feedback'];
 
 function csvCell(value: unknown): string {
 	let text = value == null ? '' : String(value);

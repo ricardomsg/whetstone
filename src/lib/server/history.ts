@@ -5,6 +5,7 @@ import { GRADE_NAMES } from '$lib/core/srs';
 
 export interface HistoryRow {
 	id: string;
+	itemId: string | null;
 	exercise: string;
 	lang: string;
 	at: number;
@@ -81,6 +82,7 @@ export function summarise(r: any): HistoryRow {
 	}
 	return {
 		id: r.id,
+		itemId: r.item_id ?? null,
 		exercise: r.exercise,
 		lang: r.lang,
 		at: r.started_at,

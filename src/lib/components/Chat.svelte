@@ -1,0 +1,285 @@
+<script lang="ts">
+	import { onMount, tick } from 'svelte';
+	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
+	import { post } from '$lib/api';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import X from '@lucide/svelte/icons/x';
+	import ArrowUp from '@lucide/svelte/icons/arrow-up';
+	import GraduationCap from '@lucide/svelte/icons/graduation-cap';
+	import Wrench from '@lucide/svelte/icons/wrench';
+
+	type Filed = { id: string; route: 'coach' | 'code'; title: string; status: string };
+	type Msg = { id: string; role: 'user' | 'assistant' | 'note'; state: string; at: number; text: string; html: string | null; path: string | null; filed: Filed[] };
+
+	let open = $state(false);
+	let messages = $state<Msg[]>([]);
+	let waiting = $state(false);
+	let canStart = $state(false);
+	let unread = $state(false);
+	let draft = $state('');
+	let problem = $state('');
+	let busy = $state(false);
+	let list: HTMLElement | undefined = $state();
+	let box: HTMLTextAreaElement | undefined = $state();
+	let panel: HTMLElement | undefined = $state();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let alive = true;
+
+	// Storage can be unavailable (private windows): the chat works without it.
+	const store = {
+		get: (k: string, session = false) => {
+			try {
+				return (session ? sessionStorage : localStorage).getItem(k);
+			} catch {
+				return null;
+			}
+		},
+		set: (k: string, v: string, session = false) => {
+			try {
+				(session ? sessionStorage : localStorage).setItem(k, v);
+			} catch {
+				// nothing to do
+			}
+		}
+	};
+	const seen = () => Number(store.get('ws-chat-seen')) || 0;
+
+	async function bottom() {
+		await tick();
+		if (list) list.scrollTop = list.scrollHeight;
+	}
+
+	function take(t: { messages: Msg[]; waiting: boolean; last: number; canStart: boolean }) {
+		const grew = t.messages.length !== messages.length || t.messages.at(-1)?.state !== messages.at(-1)?.state;
+		messages = t.messages;
+		waiting = t.waiting;
+		canStart = t.canStart;
+		if (open) {
+			store.set('ws-chat-seen', String(Math.max(seen(), t.last)));
+			unread = false;
+			if (grew) void bottom();
+		}
+		schedule();
+	}
+
+	async function load() {
+		try {
+			const res = await fetch('/api/chat');
+			if (res.ok) return take(await res.json());
+		} catch {
+			// offline, or the app is restarting
+		}
+		clearTimeout(timer);
+		if (alive && open) timer = setTimeout(load, 5000); // try again: an answer may still be on its way
+	}
+
+	async function peek() {
+		try {
+			const res = await fetch('/api/chat?peek');
+			if (res.ok && !open) {
+				const p = await res.json();
+				unread = p.last > seen();
+				waiting = p.waiting;
+			}
+		} catch {
+			// the mark can wait
+		}
+		schedule();
+	}
+
+	/** Open: follow an answer that is on its way. Closed: look now and then for an answer or an outcome. */
+	function schedule() {
+		clearTimeout(timer);
+		if (!alive) return;
+		if (open) {
+			if (waiting) timer = setTimeout(load, 2000);
+		} else timer = setTimeout(peek, waiting ? 5000 : 90_000);
+	}
+
+	async function toggle(to = !open) {
+		open = to;
+		// on a wide screen the page moves over instead of sitting under the panel
+		document.documentElement.classList.toggle('chat-open', open);
+		store.set('ws-chat-open', open ? '1' : '', true);
+		if (open) {
+			await load();
+			await bottom();
+			box?.focus();
+		} else schedule();
+	}
+
+	async function send() {
+		const text = draft.trim();
+		if (!text || busy) return;
+		busy = true;
+		problem = '';
+		try {
+			take(await post('/api/chat', { text, path: page.url.pathname + page.url.search }));
+			draft = '';
+			store.set('ws-chat-draft', '');
+			await bottom();
+		} catch (e) {
+			problem = e instanceof Error ? e.message : 'It was not sent';
+		}
+		busy = false;
+		box?.focus();
+	}
+
+	async function start(f: Filed) {
+		problem = '';
+		try {
+			await post('/api/feedback', { id: f.id, action: 'start' });
+		} catch (e) {
+			problem = e instanceof Error ? e.message : 'It could not be started';
+		}
+		await load();
+	}
+
+	function keys(e: KeyboardEvent) {
+		// Enter sends where there is a keyboard; on a phone it is a new line and the button sends.
+		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer: coarse)').matches) {
+			e.preventDefault();
+			void send();
+		}
+	}
+
+	function shortcut(e: KeyboardEvent) {
+		if (e.key === 'Escape' && open && !e.defaultPrevented) return void toggle(false);
+		if (e.defaultPrevented || e.repeat || e.isComposing || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.code !== 'KeyC') return;
+		e.preventDefault();
+		void toggle();
+	}
+
+	onMount(() => {
+		draft = store.get('ws-chat-draft') ?? '';
+		// closed, the first look for an answer comes from afterNavigate below, which also runs on the first page
+		if (store.get('ws-chat-open', true)) void toggle(true);
+		return () => {
+			alive = false;
+			clearTimeout(timer);
+			document.documentElement.classList.remove('chat-open');
+		};
+	});
+	afterNavigate(() => {
+		if (!open) void peek();
+	});
+	$effect(() => store.set('ws-chat-draft', draft));
+	// A phone's keyboard covers the bottom of the page without resizing it: keep the panel inside what is visible.
+	$effect(() => {
+		const v = window.visualViewport;
+		if (!panel || !v) return;
+		const el = panel;
+		const fit = () => {
+			el.style.height = `${v.height}px`;
+			el.style.top = `${v.offsetTop}px`;
+		};
+		fit();
+		v.addEventListener('resize', fit);
+		v.addEventListener('scroll', fit);
+		return () => {
+			v.removeEventListener('resize', fit);
+			v.removeEventListener('scroll', fit);
+		};
+	});
+
+	const LABEL = { coach: 'For your coach', code: 'For the app' };
+	const STATUS: Record<string, string> = { open: 'waiting', started: 'a session has it', done: 'done', dropped: 'withdrawn' };
+</script>
+
+<svelte:window onkeydown={shortcut} />
+
+{#if !open}
+	<button class="fab" onclick={() => toggle(true)} aria-label="Open the chat with your coach" title="Talk to your coach (Alt+Shift+C)">
+		<MessageCircle size={22} />
+		{#if unread}<i class="dot" aria-label="New answer"></i>{/if}
+	</button>
+{:else}
+	<aside class="chat" bind:this={panel} aria-label="Chat with your coach">
+		<header>
+			<b>Coach</b>
+			<a class="small" href="/feedback" onclick={() => toggle(false)}>What I filed</a>
+			<span class="spacer"></span>
+			<button class="ghost sm" onclick={() => toggle(false)} aria-label="Close the chat"><X size={18} /></button>
+		</header>
+		<div class="list" bind:this={list} aria-live="polite">
+			{#if !messages.length}
+				<p class="muted small hint">Say what is wrong, what you would change, or ask why something happened. I can see the page you are on and what you have done here. What you tell me is kept: it goes to your nightly coach, or to a session that can change the app.</p>
+			{/if}
+			{#each messages as m (m.id)}
+				{#if m.role === 'user'}
+					<div class="me"><div class="bubble">{m.text}</div>{#if m.path}<div class="tiny faint">on {m.path}</div>{/if}</div>
+				{:else if m.role === 'note'}
+					<div class="note small">{@html m.html}</div>
+				{:else if m.state === 'pending'}
+					<div class="them"><div class="bubble thinking"><i></i><i></i><i></i></div></div>
+				{:else}
+					<div class="them">
+						<div class="bubble" class:failed={m.state === 'failed'}>{@html m.html}</div>
+						{#each m.filed as f (f.id)}
+							<div class="filed small" class:off={f.status === 'dropped'}>
+								{#if f.route === 'coach'}<GraduationCap size={14} />{:else}<Wrench size={14} />{/if}
+								<span><b>{LABEL[f.route]}:</b> {f.title} <span class="faint">· {f.route === 'coach' && f.status === 'open' ? 'read every night' : STATUS[f.status]}</span></span>
+								{#if f.route === 'code' && f.status === 'open' && canStart}<button class="sm" onclick={() => start(f)}>Start a session</button>{/if}
+							</div>
+						{/each}
+					</div>
+				{/if}
+			{/each}
+		</div>
+		{#if problem}<div class="flash bad small">{problem}</div>{/if}
+		<form class="say" onsubmit={(e) => (e.preventDefault(), send())}>
+			<textarea bind:this={box} bind:value={draft} onkeydown={keys} rows="2" placeholder="Feedback or a question…" aria-label="Your message"></textarea>
+			<button class="primary" type="submit" disabled={busy || !draft.trim()} aria-label="Send"><ArrowUp size={18} strokeWidth={2.6} /></button>
+		</form>
+	</aside>
+{/if}
+
+<style>
+	.fab {
+		position: fixed; right: 18px; bottom: 20px; z-index: 20; width: 52px; height: 52px; min-height: 0; padding: 0; border-radius: 99px;
+		background: var(--panel-2); border-color: var(--line); color: var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+	}
+	.dot { position: absolute; top: 9px; right: 10px; width: 11px; height: 11px; border-radius: 99px; background: var(--warm); border: 2px solid var(--panel-2); }
+	.chat {
+		position: fixed; top: 0; right: 0; height: 100dvh; z-index: 30; width: min(400px, 100vw); display: flex; flex-direction: column;
+		background: var(--panel); border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35);
+	}
+	header { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line-soft); min-height: 56px; }
+	.list { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; overscroll-behavior: contain; }
+	.hint { margin: auto 6px; text-align: center; }
+	.me { align-self: flex-end; max-width: 88%; text-align: right; }
+	.them { align-self: flex-start; max-width: 94%; display: flex; flex-direction: column; gap: 6px; }
+	.bubble { padding: 9px 13px; border-radius: 14px; background: var(--panel-3); font-size: 0.93rem; line-height: 1.45; overflow-wrap: anywhere; text-align: left; }
+	.me .bubble { background: var(--accent-soft); border: 1px solid rgba(124, 196, 164, 0.25); white-space: pre-wrap; }
+	.bubble.failed { border: 1px solid rgba(226, 184, 107, 0.4); background: var(--warm-soft); }
+	.bubble :global(p) { margin: 0 0 6px; }
+	.bubble :global(p:last-child) { margin-bottom: 0; }
+	.bubble :global(ul), .bubble :global(ol) { margin: 4px 0; padding-left: 20px; }
+	.bubble :global(h2), .bubble :global(h3), .bubble :global(h4) { font-size: 0.95rem; margin: 8px 0 4px; }
+	.bubble :global(code) { font-family: var(--mono); font-size: 0.82rem; }
+	.bubble :global(table) { font-size: 0.82rem; }
+	.thinking { display: flex; gap: 5px; padding: 14px 16px; }
+	.thinking i { width: 7px; height: 7px; border-radius: 99px; background: var(--muted); animation: blink 1.2s infinite; }
+	.thinking i:nth-child(2) { animation-delay: 0.2s; }
+	.thinking i:nth-child(3) { animation-delay: 0.4s; }
+	@keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+	.filed { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); }
+	.filed span { flex: 1; min-width: 0; }
+	.filed :global(svg) { flex: none; color: var(--accent); }
+	.filed.off { opacity: 0.5; text-decoration: line-through; }
+	.note { align-self: center; max-width: 94%; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); }
+	.note :global(p) { margin: 0 0 4px; }
+	.say { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line-soft); }
+	.say textarea { min-height: 46px; max-height: 40vh; resize: none; field-sizing: content; }
+	.say button { width: 46px; min-height: 46px; padding: 0; flex: none; border-radius: 99px; }
+	.flash { margin: 0 12px 8px; }
+	@media (min-width: 761px) {
+		:global(html.chat-open body) { padding-right: min(400px, 100vw); }
+	}
+	@media (max-width: 760px) {
+		.fab { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 14px); right: 14px; width: 46px; height: 46px; }
+		.chat { width: 100vw; border-left: 0; }
+	}
+	@media (prefers-reduced-motion: reduce) { .thinking i { animation: none; } }
+</style>

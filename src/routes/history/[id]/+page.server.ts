@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '$lib/server/db';
 import { historyItem } from '$lib/server/history';
+import { promptFor } from '$lib/core/chat';
 
 export const load = ({ params }) => {
 	const h = historyItem(params.id);
@@ -9,8 +10,7 @@ export const load = ({ params }) => {
 	const r = h.raw;
 	const parse = (s: string | null) => (s ? JSON.parse(s) : null);
 	// An open attempt must not leak its answer: accepted forms, hints and translation notes stay hidden too.
-	const prompt = parse(r.item_prompt);
-	if (prompt && !r.finished_at) for (const k of ['accept', 'hints', 'gapped', 'example', 'note', 'trap', 'reference']) delete prompt[k];
+	const prompt = promptFor(parse(r.item_prompt), !!r.finished_at);
 	const note = r.exercise === 'D1' ? db.select().from(schema.resumeNote).where(eq(schema.resumeNote.attemptId, r.id)).get() : null;
 	const threadReference = r.finished_at && ['C2', 'C3'].includes(r.exercise) ? db.select().from(schema.threadPractice).where(eq(schema.threadPractice.attemptId, r.id)).get()?.points : null;
 	return {

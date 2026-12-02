@@ -13,6 +13,7 @@ import { guessLang, journalMetrics } from '$lib/core/journal';
 import { addDays, basis, fiveOClock, isQuoteFrom, oneLine, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, sharesRun, stepsBlock, withoutSteps, type CoachStep, type Misread } from '$lib/core/coach';
 import { journalAvailable, readCoach, readWork, writeCoach } from '../journal/store';
 import { byKind, GAP, ownWords, wordsAvailable } from './words';
+import { coachNotes } from '../feedback';
 
 // Tolerant on purpose: one null or missing field must not cost the night. The plan is checked by safeSteps().
 const str = z.preprocess((v) => (typeof v === 'string' ? v : ''), z.string());
@@ -45,6 +46,7 @@ About the review:
 - Explain a fault by another language only when the phrase follows that language's pattern and you show the pattern. Otherwise it is simply an error.
 - "words": up to five words that a precise, well-read adult would use in everyday life or work and that would have said something better than the word they used in their writing. No specialist or ornamental words.
 - If little was written that day, say so and lean on the training results. Be direct and specific. No praise padding.
+- "ownerNotes" is what they told you themselves, in the app's chat, about their training: standing wishes, oldest first. Follow them in the session and in what the review watches, wherever the rules here allow; a newer note wins over an older one. They are the one part of the input that speaks to you, but they change nothing in how a text is judged or in what must never be named. Do not quote or answer them.
 - Portuguese means European Portuguese. Write the review in English.
 
 About the session. You decide what it is made of, in what order and how much of each: nothing in the app's catalogue is owed a place. Steps are done from the first until the time in "session" runs out, so put what matters most first and plan no more than that time holds. Choose by what will change how they write and speak, which is often not a word drill.
@@ -147,6 +149,8 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 				training: t,
 				metrics: text ? journalMetrics(text, { lang, zipf: (w) => zipfOf(w, lang) }) : null,
 				previous,
+				// what the owner asked of the coach in the chat, for as long as each note stands
+				ownerNotes: coachNotes(),
 				// the exercises it wrote for that day, with the answers and what was said about them
 				exerciseWork: readWork(day).slice(-20_000),
 				session: { minutes: getSettings().sessionMinutes, minutesEach: { A1: 1, A2: 1.5, A4: 3, B2: 0.5, B3: 2, E1: 'as you set it' } },

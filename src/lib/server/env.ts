@@ -13,6 +13,10 @@ export const env = {
 	migrationsDir: resolve(e.WS_MIGRATIONS_DIR ?? './src/lib/server/db/migrations'),
 	rubricsDir: resolve(e.WS_RUBRICS_DIR ?? './rubrics'),
 	contentDir: resolve(e.WS_CONTENT_DIR ?? './content'),
+	// Where the app's own documentation and source can be read from, for the chat. The repository in development, /app in Docker.
+	appDir: resolve(e.WS_APP_DIR ?? '.'),
+	// Optional address the chat calls, with ids only, to have a coding session pick up feedback. Off when unset.
+	feedbackWebhook: (e.WS_FEEDBACK_WEBHOOK ?? '').trim(),
 	claudeProjectsDir: e.WS_CLAUDE_PROJECTS_DIR ?? '',
 	// Optional journal folder (Journal/, Journal/Voice Journals, and Whetstone/ for reports). Off when unset.
 	journalDir: e.WS_JOURNAL_DIR ?? '',

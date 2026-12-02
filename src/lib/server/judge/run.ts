@@ -118,7 +118,7 @@ export async function check<T extends z.ZodTypeAny>(
 	sch: T,
 	system: string,
 	user: unknown,
-	opts: { attemptId?: string; think?: boolean; role?: Role; maxTokens?: number; feature?: string; keepRaw?: boolean } = {}
+	opts: { attemptId?: string; think?: boolean; role?: Role; maxTokens?: number; feature?: string; keepRaw?: boolean; timeoutMs?: number } = {}
 ): Promise<z.infer<T> | null> {
 	if (!featureEnabled(opts.feature ?? name)) return null;
 	const messages: ChatMessage[] = [
@@ -130,7 +130,7 @@ export async function check<T extends z.ZodTypeAny>(
 		const msgs = lastErr ? [...messages, { role: 'user' as const, content: `Invalid reply (${lastErr}). Reply again with only the JSON object.` }] : messages;
 		let res;
 		try {
-			res = await complete({ role: opts.role ?? 'fast', messages: msgs, json: true, think: opts.think ?? false, maxTokens: opts.maxTokens });
+			res = await complete({ role: opts.role ?? 'fast', messages: msgs, json: true, think: opts.think ?? false, maxTokens: opts.maxTokens, timeoutMs: opts.timeoutMs });
 		} catch (e) {
 			if (e instanceof LlmUnavailable) return null;
 			if ((e as Error)?.name === 'TimeoutError') return null;

@@ -18,6 +18,8 @@ export interface CompleteRequest {
 	maxTokens?: number;
 	/** Let the model reason before answering. Off for quick checks, on for rubric grading. */
 	think?: boolean;
+	/** How long to wait for the reply, when the caller can wait longer than a drill does. */
+	timeoutMs?: number;
 }
 
 export interface CompleteResult {
@@ -55,7 +57,7 @@ async function openaiCompatible(base: string, key: string, model: string, req: C
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
 		body: JSON.stringify(body),
-		signal: AbortSignal.timeout(req.think ? 180_000 : 60_000)
+		signal: AbortSignal.timeout(req.timeoutMs ?? (req.think ? 180_000 : 60_000))
 	});
 	if (!res.ok) throw new Error(`${provider} ${res.status}: ${(await res.text()).slice(0, 300)}`);
 	const d: any = await res.json();
@@ -132,7 +134,7 @@ async function anthropic(model: string, req: CompleteRequest) {
 		},
 		body: JSON.stringify(body),
 		// a drill waits for a quick check, so it gives up soon; Node's own fetch gives up at 300 s without a byte
-		signal: AbortSignal.timeout(stream ? 600_000 : (req.think && req.maxTokens) ? 285_000 : req.think ? 120_000 : 40_000)
+		signal: AbortSignal.timeout(req.timeoutMs ?? (stream ? 600_000 : (req.think && req.maxTokens) ? 285_000 : req.think ? 120_000 : 40_000))
 	});
 	if (!res.ok) throw new Error(`anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`);
 	const d: any = stream ? await fromStream(res) : await res.json();

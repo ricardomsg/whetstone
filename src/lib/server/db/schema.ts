@@ -310,3 +310,36 @@ export const lexicon = sqliteTable(
 	},
 	(t) => [uniqueIndex('lexicon_lang_word').on(t.lang, t.word)]
 );
+
+// The side chat: what the owner said, what the assistant answered, and notes about what became of a piece of feedback.
+export const chatMessage = sqliteTable(
+	'chat_message',
+	{
+		id: text('id').primaryKey(),
+		role: text('role').$type<'user' | 'assistant' | 'note'>().notNull(),
+		body: text('body').notNull(),
+		state: text('state').$type<'pending' | 'done' | 'failed'>().notNull().default('done'),
+		meta: text('meta', { mode: 'json' }).$type<Record<string, any>>(),
+		createdAt: integer('created_at').notNull().$defaultFn(now)
+	},
+	(t) => [index('chat_message_time').on(t.createdAt)]
+);
+
+// Feedback filed from the chat. Route 'coach': a standing note the nightly coach reads while it is open.
+// Route 'code': work on the app itself, waiting for a session to pick it up.
+export const feedback = sqliteTable(
+	'feedback',
+	{
+		id: text('id').primaryKey(),
+		route: text('route').$type<'coach' | 'code'>().notNull(),
+		title: text('title').notNull(),
+		body: text('body').notNull(),
+		context: text('context', { mode: 'json' }).$type<Record<string, any>>(),
+		status: text('status').$type<'open' | 'started' | 'done' | 'dropped'>().notNull().default('open'),
+		resolution: text('resolution'),
+		messageId: text('message_id'),
+		createdAt: integer('created_at').notNull().$defaultFn(now),
+		updatedAt: integer('updated_at').notNull().$defaultFn(now)
+	},
+	(t) => [index('feedback_route_status').on(t.route, t.status)]
+);

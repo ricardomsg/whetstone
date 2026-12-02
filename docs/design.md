@@ -96,6 +96,8 @@ Most tables have an `id` and a creation time. JSON columns hold what varies by e
 | `daily_session` | Generated plan | date, length, planned drills with the reason for each, completion |
 | `benchmark_run` | The battery | date, parallel set used, per-section results |
 | `llm_usage` | Cost accounting | date, feature, provider, model, tokens in and out, cost |
+| `chat_message` | The chat | role (user, assistant, note), text, state (pending, done, failed), the page it was said on, the feedback it filed |
+| `feedback` | What the chat filed | route (coach or code), title, text, the page and attempts it is about, status (open, started, done, dropped), what was done |
 
 ## Scoring, judging and adapting
 
@@ -132,9 +134,10 @@ whetstone/
     lib/server/llm/            provider adapters: DeepSeek, Anthropic, Ollama
     lib/server/claude-code/    transcript reader (read-only)
     lib/server/journal/        journal storage and coach
-    lib/server/                services, planner, benchmark, analytics, history, settings, auth
+    lib/server/chat/           the chat: context, lookups, filing
+    lib/server/                services, planner, benchmark, analytics, history, feedback, settings, auth
     service-worker.ts
-  cli/ww.mjs                   ww note, ww resume, ww tot, ww word, ww sessions
+  cli/ww.mjs                   ww note, ww resume, ww tot, ww word, ww sessions, ww feedback
   seed/                        items, prompts, the generator scripts and the loader
   tests/                       scoring, rating, grade mapping, rotation, rubric files
   Dockerfile, docker-compose.yml, docker-compose.override.example.yml
@@ -228,8 +231,22 @@ An optional feature, enabled with `WS_OWN_WORDS_DIR` beside the journal. Once a 
 - **The review lives in the journal folder.** `Whetstone/Coach/<date>.md` holds the review and, in a comment at its end, the chosen steps. The call uses `keepRaw: false` and the coach model (`WS_MODEL_COACH`), which can be stronger than the judge's because it runs once a day. `daily_session` keeps the chosen exercises, counts and item ids; the coach's sentence about a step, and the exercises it wrote, are read from the file each time. What is done on those exercises is appended to `Whetstone/Coach/<date> exercises.md`, and the database keeps a hash of the task and the score.
 - **Each text is judged by what it is for.** Posts and journal entries are held to grammar and to how memetic and marketable they are. Speech is judged only on whether the point comes through. Prompts are judged only on whether the assistant understood them, and the evidence is the owner's own next messages: the collector labels each message with its conversation (a hash), the model names a prompt that had to be corrected or restated, and code accepts it only when both lines are there, in that order, in one conversation. Replies are never read, so a misreading the owner let pass is not seen. A prompt's language cannot become a focus or an exercise. A prompt exercise is tried rather than marked: an assistant that sees only the answer says what it understood, and the grade compares that with the task.
 - **A day is compared with other days.** A review carries the day it read. The focus of earlier days is sent from reviews of other days written under the same rules, so reviewing a day twice never counts as a fault that recurred.
+- **The owner can tell it what they want.** Notes filed for the coach in [the chat](#the-chat) are sent each night as `ownerNotes` for as long as they stand. They steer what the session holds and what the review watches. They change nothing in how a text is judged or in what the reply may name.
 - **Wide freedom in what to train.** The coach sets the order and the size of every step, reviews included. It can write its own exercises (E1: any task done by reading and typing, with the criteria it is judged on), its own words, sentences and categories for A1, A4 and A2, and hold back review cards that are of little use now. The fixed catalogue could only prescribe word drills, and what costs a writer most is often not a word.
 - **The model proposes, code decides.** `src/lib/core/coach.ts` accepts only known, unpaused exercises, offered items and plain text of bounded length, and a quote is printed only when it is in the text that was sent. An item the coach writes is kept in the item table, so it is refused when it repeats five words in a row from what was sent, when it contains its own answer, or when the review or an exercise names it. A held card keeps its schedule; words the owner captured are never offered for holding, and one the owner brings back is never held again. The chosen words never reach the browser. A missing, broken or unreachable review leaves the rule-based session in place.
+
+## The chat
+
+A chat with the coach on every page, where the owner asks about the app and leaves feedback. It needs a model provider to answer, and keeps what is said without one.
+
+- **A message is saved before any model is called.** `say()` in `src/lib/server/chat/index.ts` writes the message and an empty answer, returns, and runs the turn afterwards, one at a time. The browser polls for the answer, so a drill never waits for it. When no answer comes (the model is off, down, or the app restarted), the message is filed as unsorted feedback.
+- **The model asks, code fetches.** Each turn is a `check()` call that returns either lookups or a reply. The lookups come from a closed list: attempts, one attempt, progress, today's plan, captured words, filed feedback, settings, a section of `docs/`, and a file under `docs/`, `rubrics/`, `src/` or `cli/`. Code runs them and calls again, for at most three rounds and 60,000 characters. The image carries `docs/` and `src/` for this. The chat cannot read anything under `seed/`, which holds the answers of drills still to come, or anything outside those folders.
+- **An open drill keeps its answer.** `promptFor()` and `targetFor()` in `src/lib/core/chat.ts` remove the target, accepted forms, hints, example and notes from an attempt that is not finished. The History page uses the same two functions. The chat sees what the page shows and what was typed so far. For a day after a drill was opened, the chat is also not shown earlier attempts on the same word or conversation, or that word among the captured ones.
+- **Asking never changes anything.** The chat reads today's plan as saved and never builds one, because a plan built before the coach's review would keep the rule-based session.
+- **Feedback has two routes.** `coach` is a standing note. `runCoach()` sends every open one each night as `ownerNotes`, and the coach follows them where its other rules allow. `code` is work on the app, and waits in the `feedback` table for a session that can change the code.
+- **The model proposes, code decides.** `safeTurn()` accepts feedback only with a known route, a title and a text of bounded length, ties it only to attempts the model was shown, and withdraws only items that are open. The model cannot change a plan, a score or an item.
+- **A coding session reads the queue through the API.** `ww feedback` lists what waits, and `ww feedback done` closes an item with what was done, which the chat then shows. With `WS_FEEDBACK_WEBHOOK` set, the owner can start a session from the chat. The model's word alone starts nothing: `asksToStart()` must also find the request in the owner's own message. The call to that address carries item ids and nothing else. The session fetches the text itself with the API token.
+- **What is kept.** Messages and feedback stay in the database, like notes and recaps, and are part of the exports. The call uses `keepRaw: false`, so `judge_eval` holds no reply. The chat is not shown the journal or the coach's written review, so no journal text reaches these tables through it.
 
 ## The journal
 

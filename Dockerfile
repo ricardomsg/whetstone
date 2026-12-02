@@ -21,7 +21,10 @@ ENV NODE_ENV=production PORT=3000 WS_DATA_DIR=/data \
 COPY --from=build /app/build ./build
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./
-COPY --from=build /app/src/lib/server/db/migrations ./src/lib/server/db/migrations
+# The app's own documentation and source, read-only, for the chat to look things up in. This includes the migrations.
+COPY --from=build /app/src ./src
+COPY --from=build /app/docs ./docs
+COPY --from=build /app/README.md ./
 COPY --from=build /app/rubrics ./rubrics
 COPY --from=build /app/content ./content
 COPY --from=build /app/seed ./seed

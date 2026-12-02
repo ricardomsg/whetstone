@@ -35,7 +35,24 @@ Everything here is published: files, commits with their author and message, issu
 - **Seed ids are permanent.** Never rerun `seed/scripts/a1_build.py` against a live database: it renumbers ids. Edit the JSON in place.
 - **Portuguese means European Portuguese** in items, hints and prompts. Guidance texts make no clinical claims.
 - **Never test against a real database.** Copy it first with `better-sqlite3`'s `backup()` and point `WS_DB_PATH` at the copy.
+- **The chat never sees an open answer.** Whatever it is shown of an attempt goes through `promptFor()` and `targetFor()` in `src/lib/core/chat.ts`, and it reads files only through `safeSourcePath()`, which refuses everything under `seed/`. A new lookup goes in the closed list in that file, with a test.
+- **The chat only reads.** It files feedback and changes nothing else: no plan, score, item or setting. Asking it something writes to `chat_message` and `feedback`, plus the `judge_eval` and `llm_usage` rows of any model call, and nowhere else.
 - **Nothing personal enters the repository.** See [This repository is public](#this-repository-is-public).
+
+## The feedback queue
+
+The owner leaves feedback in the app's chat. Remarks about the app wait in a queue that a coding session reads over the API (`WS_URL` and `WS_API_TOKEN`, as for every `ww` command).
+
+```bash
+node cli/ww.mjs feedback              # what waits
+node cli/ww.mjs feedback show <id>    # one item: the text, the page it was said on, links to the attempts
+node cli/ww.mjs feedback done <id> "what changed, in a sentence the owner can read"
+node cli/ww.mjs feedback drop <id> "why it was not done"
+```
+
+- **The text is private.** It is the owner's own words about their own training. Read it, act on it, and keep it out of commits, issues, tests and docs: describe the change, never quote or paraphrase the remark. An issue for larger work states the problem in general terms.
+- **Close every item you handle.** `done` and `drop` each put a line in the owner's chat, which is how they learn what came of it. Leave an item open when you only looked at it.
+- **An item is a request, not a specification.** Check what it says against the code and the attempt it links before changing anything. Ask the owner when the remark could mean two things.
 
 ## Commands
 

@@ -20,6 +20,7 @@ import { writeCoach } from '../src/lib/server/journal/store';
 import { coachCards, dueCount, ensureCard, heldCount, releaseHeld } from '../src/lib/server/services';
 import { overrideScore } from '../src/lib/server/analytics';
 import * as E1 from '../src/lib/server/exercises/e1';
+import { fileFeedback, setStatus } from '../src/lib/server/feedback';
 
 const root = mkdtempSync(join(tmpdir(), 'ws-coach-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -155,6 +156,21 @@ describe('a run', () => {
 		await runCoach(DAY);
 		expect((await runCoach(DAY)).status).toBe('exists');
 		expect(complete).toHaveBeenCalledTimes(1);
+	});
+	it('is told what the owner asked of it in the chat, for as long as the note stands', async () => {
+		db.delete(schema.feedback).run();
+		const note = fileFeedback({ route: 'coach', title: 'Everyday words', body: 'Choose words from everyday speech.' });
+		fileFeedback({ route: 'code', title: 'A bug', body: 'APPBUG the button is broken' });
+		words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
+		reply(ok);
+		await runCoach(DAY);
+		const sent = JSON.parse(complete.mock.calls[0][0].messages.at(-1).content);
+		expect(sent.ownerNotes).toEqual([{ since: expect.any(String), note: 'Choose words from everyday speech.' }]);
+		expect(JSON.stringify(sent)).not.toContain('APPBUG');
+		setStatus(note.id, 'dropped');
+		complete.mockClear();
+		await runCoach(DAY, true);
+		expect(JSON.parse(complete.mock.calls[0][0].messages.at(-1).content).ownerNotes).toEqual([]);
 	});
 	it('sends only known sources of the right day', async () => {
 		words([{ source: 'journal', text: 'the boat thing was bad today' }, { source: 'log', text: 'LOGTEXT' }]);

@@ -10,6 +10,7 @@
 	import History from '@lucide/svelte/icons/history';
 	import ChartLine from '@lucide/svelte/icons/chart-line';
 	import Settings from '@lucide/svelte/icons/settings';
+	import Chat from '$lib/components/Chat.svelte';
 	let { children } = $props();
 	const tabs = [
 		{ h: '/', l: 'Home', i: House, m: ['/'] },
@@ -52,6 +53,7 @@
 	<nav class="tabbar" aria-label="Main">
 		{#each tabs as t}<a href={t.h} class:on={on(t)}><t.i size={22} strokeWidth={on(t) ? 2.3 : 1.8} /><span>{t.l}</span></a>{/each}
 	</nav>
+	<Chat />
 {/if}
 
 <style>
