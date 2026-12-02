@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { basis, fiveOClock, isQuoteFrom, lastDay, oneLine, plain, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, stepsBlock, withoutSteps } from '../src/lib/core/coach';
+import { basis, copiedShare, fiveOClock, isCopy, isQuoteFrom, lastDay, oneLine, plain, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, stepsBlock, taskShown, withoutSteps } from '../src/lib/core/coach';
 import { sentenceUsesWord } from '../src/lib/core/text';
 
 const complete = vi.hoisted(() => vi.fn());
@@ -346,11 +346,14 @@ describe('more freedom', () => {
 	it('tries a prompt on a reader that sees only the answer', async () => {
 		writeCoach(localDate(), '# Coach\n' + stepsBlock([{ exercise: 'E1', lang: 'en', count: 1, reason: 'r', tasks: [{ ...task, kind: 'prompt' as const }] }]));
 		const t = E1.next('en') as any;
+		// what the reader must get right is not sent before the answer, only how many there are
+		expect(t.task).toMatchObject({ kind: 'prompt', criteria: [], hidden: 1 });
+		expect(JSON.stringify(t)).not.toContain('The point comes first');
 		complete.mockReset();
 		const say = (o: object) => complete.mockResolvedValueOnce({ text: JSON.stringify(o), provider: 'p', model: 'm', tokensIn: 1, tokensOut: 1, costUsd: 0, promptHash: 'h' });
 		say({ understood: 'MYREADING', unclear: ['which ferry'] });
 		say({ scores: [{ criterion: 'c', score: 5, why: '' }], verdict: 'v' });
-		expect(await E1.submit(t.attemptId, 'MYANSWER')).toMatchObject({ score: 100, understood: 'MYREADING', unclear: ['which ferry'] });
+		expect(await E1.submit(t.attemptId, 'MYANSWER')).toMatchObject({ score: 100, understood: 'MYREADING', unclear: ['which ferry'], criteria: ['The point comes first'] });
 		const [first, second] = complete.mock.calls.map((c) => JSON.stringify(c[0].messages));
 		expect(first).toContain('MYANSWER');
 		expect(first).not.toMatch(/SECRET/); // the reader must not know the task
@@ -416,6 +419,84 @@ describe('more freedom', () => {
 		const t = E1.next('en');
 		writeCoach(localDate(), '# Coach\n' + stepsBlock([{ exercise: 'E1', lang: 'en', count: 1, reason: 'r', tasks: [{ ...task, title: 'Other' }] }]));
 		await expect(E1.submit((t as any).attemptId, 'x')).rejects.toMatchObject({ status: 409 });
+	});
+});
+
+describe('a prompt exercise cannot be passed by copying it', () => {
+	const brief = 'You borrowed a tent from a neighbour for a weekend trip and one of its poles snapped in the wind on the second night. You attach a picture of the broken pole. You want an assistant to tell you whether the pole can be mended at home or has to be replaced, and what a replacement would cost. You do not want advice on how to pitch a tent in wind.';
+	const mine = (s: string) => s.replace(/\bYou\b/g, 'I').replace(/I want an assistant to tell you/, 'I want you to tell me');
+	const own = 'A pole on a tent I borrowed snapped (photo attached). Can I repair it myself, or do I need a new one, and roughly how much is a new pole? Skip the tips on pitching in wind.';
+	const notes = 'Notes after the trip:\n- The tent is the green four-person one, about six years old.\n- Second night: the long front pole snapped near the middle joint. Fibreglass, splintered.\n- Photo taken on the kitchen table this morning.\n- The camping shop in town closes at 13:00 on Saturdays.\n- It has to go back for a birthday on the 20th.\n- It was pitched side-on to the wind. No need to hear that again.\n- At home: a hacksaw, tape and glue, nothing else.';
+	const task = { title: 'Ask about the pole', instruction: 'Write the message you would send.', material: brief, criteria: ['It knows the pole is the question', 'It gives a price'], minutes: 3, kind: 'prompt' as const };
+	const say = (o: object) => complete.mockResolvedValueOnce({ text: JSON.stringify(o), provider: 'p', model: 'm', tokensIn: 1, tokensOut: 1, costUsd: 0, promptHash: 'h' });
+	beforeEach(() => void (env.provider = 'anthropic'));
+	afterAll(() => void (env.provider = 'none'));
+
+	it('measures how much of one text stands in another', () => {
+		expect(copiedShare(brief, [brief])).toBe(1);
+		expect(copiedShare(mine(brief), [brief])).toBeGreaterThan(0.8);
+		expect(copiedShare(own, [brief])).toBeLessThan(0.2);
+		expect(copiedShare('', [brief])).toBe(0);
+		expect(copiedShare('?!', [brief])).toBe(0);
+		expect(copiedShare('the pole', [brief])).toBe(0); // shorter than a run
+		expect(copiedShare(brief, [])).toBe(0);
+	});
+	it('calls the task handed back a copy, in either language', () => {
+		expect(isCopy(mine(brief), 'Write it.', brief)).toBe(true);
+		expect(isCopy(own, 'Write it.', brief)).toBe(false);
+		const pt = 'Pediste emprestada uma tenda a uma vizinha para um fim de semana e uma das varetas partiu-se com o vento na segunda noite. Juntas uma fotografia da vareta partida. Queres que um assistente te diga se a vareta pode ser arranjada em casa ou se tem de ser substituída, e quanto custaria uma nova.';
+		const meu = 'Pedi emprestada uma tenda a uma vizinha para um fim de semana e uma das varetas partiu-se com o vento na segunda noite. Junto uma fotografia da vareta partida. Quero que me digas se a vareta pode ser arranjada em casa ou se tem de ser substituída, e quanto custaria uma nova.';
+		expect(isCopy(meu, 'Escreve a mensagem.', pt)).toBe(true);
+		expect(isCopy('Parti uma vareta de uma tenda emprestada, segue a fotografia. Dá para arranjar em casa ou tenho de comprar outra, e quanto custa?', 'Escreve a mensagem.', pt)).toBe(false);
+		// with no material, the instruction is what can be handed back
+		expect(isCopy(mine(brief), brief, '')).toBe(true);
+	});
+	it('lets a prompt give the facts in the words of the notes it was built from', () => {
+		const terse = 'Green four-person tent, about six years old. The long front pole snapped near the middle joint. Fibreglass, splintered. Photo attached. At home: a hacksaw, tape and glue, nothing else. It has to go back on the 20th. Mend it or replace it, and what does a new pole cost?';
+		expect(copiedShare(terse, [notes])).toBeGreaterThan(0.6); // most of it is the notes
+		expect(isCopy(terse, 'Write it.', notes)).toBe(false); // but it chose among them
+		expect(isCopy(`${notes}\nGiven all of that, tell me whether I should try to mend this pole myself with what I have or simply buy another, and roughly what another pole for a tent like this would cost me.`, 'Write it.', notes)).toBe(false);
+		expect(isCopy(notes, 'Write it.', notes)).toBe(true); // the notes alone ask for nothing
+	});
+	it('needs twelve words, and three quarters both ways', () => {
+		const material = 'one two three four five six seven eight nine ten eleven twelve';
+		expect(isCopy('one two three four five six seven eight nine ten eleven', 'x', material)).toBe(false); // eleven words
+		expect(isCopy('one two three four five six seven eight nine ten eleven twelve', 'x', material)).toBe(true);
+		expect(isCopy('one two three four five six seven eight nine red blue green', 'x', material)).toBe(true); // nine of twelve, both ways
+		expect(isCopy('one two three four five six seven eight red blue green grey', 'x', material)).toBe(false); // eight of twelve
+		expect(isCopy(`${material} ${'and so on '.repeat(2)}`.trim(), 'x', material)).toBe(false); // all of it, but a third of the answer is new
+		expect(isCopy('one two three four five six seven eight nine ten eleven twelve', 'x', `${material} thirteen fourteen fifteen sixteen seventeen`)).toBe(false); // under three quarters of the material
+	});
+	it('keeps the criteria of a prompt task back, and of no other', () => {
+		expect(taskShown(task)).toMatchObject({ criteria: [], hidden: 2, material: brief });
+		expect(taskShown({ ...task, kind: 'writing' })).toMatchObject({ criteria: task.criteria, hidden: 0 });
+	});
+	it('refuses a copy before any model sees it, and leaves the attempt open', async () => {
+		writeCoach(localDate(), '# Coach\n' + stepsBlock([{ exercise: 'E1', lang: 'en', count: 1, reason: 'r', tasks: [task] }]));
+		const t = E1.next('en') as any;
+		expect(JSON.stringify(t)).not.toMatch(/It knows the pole|It gives a price/);
+		await expect(E1.submit(t.attemptId, mine(brief))).rejects.toMatchObject({ status: 400 });
+		expect(complete).not.toHaveBeenCalled();
+		expect(E1.next('en')).toMatchObject({ attemptId: t.attemptId });
+		say({ understood: 'u', unclear: [] });
+		say({ scores: [{ criterion: 'c', score: 3, why: '' }], verdict: 'v' });
+		expect(await E1.submit(t.attemptId, own)).toMatchObject({ score: 50, criteria: task.criteria });
+	});
+	it('lets any other kind of task reuse its material', async () => {
+		writeCoach(localDate(), '# Coach\n' + stepsBlock([{ exercise: 'E1', lang: 'en', count: 1, reason: 'r', tasks: [{ ...task, kind: 'writing' as const }] }]));
+		const t = E1.next('en') as any;
+		expect(t.task.criteria).toEqual(task.criteria);
+		reply({ scores: [{ criterion: 'c', score: 5, why: '' }], verdict: 'v' });
+		expect(await E1.submit(t.attemptId, mine(brief))).toMatchObject({ score: 100 });
+	});
+	it('grades a prompt task that came without criteria on what was understood, never on language', async () => {
+		writeCoach(localDate(), '# Coach\n' + stepsBlock([{ exercise: 'E1', lang: 'en', count: 1, reason: 'r', tasks: [{ ...task, criteria: [] }] }]));
+		const t = E1.next('en') as any;
+		say({ understood: 'u', unclear: [] });
+		say({ scores: [{ criterion: 'c', score: 5, why: '' }], verdict: 'v' });
+		const r = await E1.submit(t.attemptId, own);
+		expect(r.criteria.join(' ')).toMatch(/understands/);
+		expect(r.criteria.join(' ')).not.toMatch(/natural|clear/);
 	});
 });
 
@@ -523,6 +604,12 @@ describe('each kind of text by what it is for', () => {
 		const plan = [{ exercise: 'E1', lang: 'en', reason: 'r', tasks: [t({ title: 'A', material: 'Please explain me the harbour plan.' }), t({ title: 'B', kind: 'prompt' }), t({ title: 'C', kind: 'writing' })] }];
 		await go([first, second], { plan });
 		expect((readSteps(md()) as any)[0].tasks.map((x: any) => x.title)).toEqual(['C']);
+	});
+	it('drops a prompt exercise without a situation or things to get right, and one whose instruction lists them', async () => {
+		const t = (o: object) => ({ title: 'T', instruction: 'Write the message you would send.', material: 'Notes: the ferry leaves at nine. Two bikes.', criteria: ['It knows there are two bikes on the nine o\'clock ferry'], minutes: 2, kind: 'prompt', ...o });
+		const tasks = [t({ title: 'Kept' }), t({ title: 'No material', material: '' }), t({ title: 'No criteria', criteria: [] }), t({ title: 'Listed', instruction: 'Write the message, and make sure it knows there are two bikes on the ferry.', criteria: ['It knows there are two bikes on the ferry'] })];
+		await go([first, second], { misread: [{ said: first.text, then: second.text, missing: 'which year' }], plan: [{ exercise: 'E1', lang: 'en', reason: 'r', tasks }] });
+		expect((readSteps(md()) as any)[0].tasks.map((x: any) => x.title)).toEqual(['Kept']);
 	});
 	it('marks writing for grammar and for how it lands, on lines that are really there', async () => {
 		const p = { source: 'journal', grammar: 2, memetic: 5, errors: [{ yours: 'hope leave', better: 'hope leaves' }, { yours: 'made up', better: 'x' }], why: 'WHY', sharper: 'SHARPER' };

@@ -43,7 +43,7 @@ export const GUIDANCE: Record<string, { title: string; why: string; how: string 
 	E1: {
 		title: 'Coach’s exercise',
 		why: 'Faults in how you write repeat until you practise the better form on purpose. These exercises are made each night from the faults in your own writing.',
-		how: 'Do what the task says, in your own words. You see what it is judged on before you start, and afterwards the corrections and one strong answer. Task, answer and feedback are kept in your journal folder, under Whetstone/Coach.'
+		how: 'Do what the task says, in your own words. You see what it is judged on before you start, and afterwards the corrections and one strong answer. A prompt exercise is the exception: you get a situation, write the message you would send, and see what the assistant had to understand only after you submit. Task, answer and feedback are kept in your journal folder, under Whetstone/Coach.'
 	},
 	D1: {
 		title: 'Ready-to-resume note',

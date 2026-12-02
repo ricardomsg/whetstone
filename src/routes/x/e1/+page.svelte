@@ -49,8 +49,9 @@
 		<div class="row"><b>{cur.task.title}</b><span class="spacer"></span><span class="tiny faint num">about {cur.task.minutes} min</span></div>
 		<p class="pre">{cur.task.instruction}</p>
 		{#if cur.task.material}<blockquote class="pre">{cur.task.material}</blockquote>{/if}
-		{#if cur.task.kind === 'prompt'}<p class="small muted">An assistant that sees only your answer will say what it understood. Grammar does not count.</p>{/if}
-		{#if cur.task.criteria.length}<p class="small muted">Judged on: {cur.task.criteria.join(' · ')}</p>{/if}
+		{#if cur.task.kind === 'prompt'}<p class="small muted">An assistant that sees only your answer will say what it understood. {cur.task.hidden ? `It has to get ${cur.task.hidden === 1 ? 'one thing' : `${cur.task.hidden} things`} right, and you see ${cur.task.hidden === 1 ? 'it' : 'them'} after you submit. ` : ''}The task handed back as it stands is not graded. Grammar does not count.</p>{/if}
+		{#if cur.task.criteria.length}<p class="small muted">Judged on: {cur.task.criteria.join(' · ')}</p>
+		{:else if res && cur.task.hidden}<p class="small muted">The assistant had to get right: {res.criteria.join(' · ')}</p>{/if}
 	</div>
 	{#if err}<p class="flash bad">{err}</p>{/if}
 	<label for="answer">Your answer</label>

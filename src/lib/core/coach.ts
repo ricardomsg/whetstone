@@ -35,6 +35,34 @@ export function safeTask(raw: unknown): CoachTask | null {
 	return { title, instruction, material: plain(t.material).slice(0, 3000), criteria, minutes: Math.max(1, Math.min(10, Math.round(Number(t.minutes)) || 3)), kind: t.kind === 'writing' || t.kind === 'prompt' ? t.kind : 'other' };
 }
 
+/**
+ * A task as the page gets it before the answer. A prompt task keeps what the reader must get right until it is graded,
+ * and says only how many there are: shown beforehand, that list is the prompt.
+ */
+export function taskShown(t: CoachTask): CoachTask & { hidden: number } {
+	return t.kind === 'prompt' ? { ...t, criteria: [], hidden: t.criteria.length } : { ...t, hidden: 0 };
+}
+
+/** The share of an answer's words that stand in a run of three or more words taken from the texts. */
+export function copiedShare(answer: string, texts: string[], n = 3): number {
+	const words = (s: string) => squash(s).split(' ').filter(Boolean);
+	const w = words(answer);
+	const known = new Set(texts.map(words).flatMap((x) => x.slice(0, Math.max(0, x.length - n + 1)).map((_, i) => x.slice(i, i + n).join(' '))));
+	const taken = new Set<number>();
+	for (let i = 0; i + n <= w.length; i++) if (known.has(w.slice(i, i + n).join(' '))) for (let j = i; j < i + n; j++) taken.add(j);
+	return w.length ? taken.size / w.length : 0;
+}
+
+/**
+ * A prompt is a copy when it hands the task back: three quarters of its words are the task's own, and three quarters of
+ * the material (the instruction, when there is none) are in it. Using some of the material's wording is no copy: a good
+ * prompt gives the facts as they stand. An answer under twelve words is never one.
+ */
+export function isCopy(answer: string, instruction: string, material: string): boolean {
+	if (squash(answer).split(' ').length < 12) return false;
+	return copiedShare(answer, [instruction, material]) >= 0.75 && copiedShare(material || instruction, [answer]) >= 0.75;
+}
+
 /** Keep only known, unpaused exercises, one step per exercise and language, with counts and items inside what was offered (id → "exercise:lang"). Takes anything. */
 export function safeSteps(raw: unknown, paused: Record<string, string>, offered: Map<string, string>): CoachStep[] {
 	const out: CoachStep[] = [];
