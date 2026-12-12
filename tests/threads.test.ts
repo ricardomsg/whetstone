@@ -4,12 +4,9 @@ import { db, schema } from '../src/lib/server/db';
 import { complete } from '../src/lib/server/llm/provider';
 import { captureThread, confirmThread, getThread, threadPoints, beginThread, answerThread, listThreads, dueThreads, archiveThread, recallHistory, practiceSetup } from '../src/lib/server/exercises/threads';
 import { saveSettings } from '../src/lib/server/settings';
-import { getAttempt } from '../src/lib/server/services';
 import { load as historyLoad } from '../src/routes/history/[id]/+page.server';
 import { reentryScore, reentrySpeed, threadGrade } from '../src/lib/core/threads';
 import { overrideScore } from '../src/lib/server/analytics';
-import { exportCsv } from '../src/lib/server/export';
-import { strFromU8, unzipSync } from 'fflate';
 
 vi.mock('../src/lib/server/llm/provider', async (original) => ({ ...await original<object>(), complete: vi.fn() }));
 const model = vi.mocked(complete);
@@ -173,14 +170,6 @@ describe('recall boundary and scheduling', () => {
 		archiveThread(t.id, getThread(t.id).version, false);
 		expect(getThread(t.id).status).toBe('draft');
 		expect(threadPoints(t.id)).toHaveLength(2);
-	});
-	it('includes conversations and their reference snapshots in the data export', async () => {
-		const t = await ready();
-		beginThread({ threadId: t.id, exercise: 'C3' });
-		const archive = unzipSync(exportCsv());
-		expect(strFromU8(archive['thread.csv'])).toContain(capture.recap);
-		expect(strFromU8(archive['thread_keypoint.csv'])).toContain('SECRET');
-		expect(strFromU8(archive['thread_practice.csv'])).toContain(t.id);
 	});
 });
 

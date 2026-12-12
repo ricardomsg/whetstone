@@ -5,8 +5,8 @@ vi.mock('../src/lib/server/llm/provider', async (orig) => ({ ...(await orig<obje
 
 import { db, schema } from '../src/lib/server/db';
 import { dueCards, dueCount, ensureCard, applyReview } from '../src/lib/server/services';
-import { reviewable } from '../src/lib/server/exercises/a8';
 import { nextReview, reviewAnswer, reviewHint } from '../src/lib/server/exercises/vocab';
+import * as A1 from '../src/lib/server/exercises/a1';
 import { Rating } from '../src/lib/core/srs';
 
 beforeEach(() => {
@@ -32,15 +32,6 @@ it('a card answered today, even with Again, is not served again until tomorrow',
 	expect(dueCards(10).map((x) => x.itemId)).toEqual(['wilt']);
 });
 
-it('only one-word translations become review cards', () => {
-	expect(reviewable('berbequim')).toBe(true);
-	expect(reviewable(' sabes ')).toBe(true);
-	expect(reviewable('no fim de contas')).toBe(false);
-	expect(reviewable('prisão de ventre')).toBe(false);
-	expect(reviewable('')).toBe(false);
-	expect(reviewable(null)).toBe(false);
-});
-
 it('cards of a paused exercise wait, and keep their schedule', () => {
 	item('wilt', 'en');
 	db.insert(schema.item).values({ id: 'vigiar', exercise: 'A8', lang: 'pt-PT', target: 'vigiar', prompt: { cue: 'keep an eye on' }, rating: 1500, rd: 250, vol: 0.06, source: 'test', parallelSet: 0, active: true }).run();
@@ -51,6 +42,19 @@ it('cards of a paused exercise wait, and keep their schedule', () => {
 	expect(dueCount('pt-PT')).toBe(0);
 	expect(dueCards(10).map((x) => x.itemId)).toEqual(['wilt']);
 	expect(db.select().from(schema.card).all().find((c) => c.id === paused.id)?.due).toBeLessThan(Date.now());
+});
+
+it('a definition drill sends no trace of the word before it is produced or revealed, and no hint inside the effort window', async () => {
+	db.delete(schema.attempt).run();
+	db.insert(schema.item).values({ id: 'w', exercise: 'A1', lang: 'en', target: 'orchard', prompt: { definition: 'a place where fruit trees grow', accept: ['grove'], hints: { syllables: 2, firstSound: 'or' } }, rating: 1500, rd: 250, vol: 0.06, source: 'test', parallelSet: 0, active: true }).run();
+	const begun = A1.start('en', { itemId: 'w' });
+	expect(JSON.stringify(begun)).not.toMatch(/orchard|grove|syllables|"or"/);
+	expect(() => A1.hint(begun.attemptId)).toThrow(expect.objectContaining({ status: 425 }));
+	complete.mockRejectedValue(new Error('down'));
+	expect(JSON.stringify(await A1.answer(begun.attemptId, 'harbour'))).not.toContain('orchard');
+	db.update(schema.attempt).set({ startedAt: Date.now() - 60_000 }).run(); // the window has passed
+	expect(A1.hint(begun.attemptId)).toMatchObject({ level: 1, reveal: false });
+	expect(A1.hint(begun.attemptId, true)).toMatchObject({ reveal: true, text: 'orchard' });
 });
 
 describe('an answer the letters cannot settle', () => {

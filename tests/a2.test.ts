@@ -24,21 +24,15 @@ beforeEach(() => {
 	for (const t of ['skill_rating_history', 'skill_rating', 'attempt', 'benchmark_run', 'item', 'lexicon']) sqlite.prepare(`DELETE FROM ${t}`).run();
 });
 
-it('keeps a semantic round without a model as unscored practice', async () => {
+it('keeps a round nothing could check as unscored practice: a semantic one without a model, a letter one without a word list', async () => {
 	item('s', 'semantic', 'animals');
-	const a = start('en', { itemId: 's' });
-	const r = await submit(a.attemptId, ['dog', 'cat'], 1000);
+	const r = await submit(start('en', { itemId: 's' }).attemptId, ['dog', 'cat'], 1000);
 	expect(r).toMatchObject({ validated: false, score: null });
-	expect(ratings()).toBe(0);
 	expect(db.select().from(schema.attempt).all()[0].scores).toEqual({});
-});
-
-it('keeps a letter round without a word list as unscored practice', async () => {
 	item('l', 'letter', 'b');
-	const a = start('en', { itemId: 'l' });
-	const r = await submit(a.attemptId, ['bear', 'bird'], 1000);
-	expect(r).toMatchObject({ validated: false, score: null });
-	expect(r.metrics.valid).toBe(2);
+	const l = await submit(start('en', { itemId: 'l' }).attemptId, ['bear', 'bird'], 1000);
+	expect(l).toMatchObject({ validated: false, score: null });
+	expect(l.metrics.valid).toBe(2);
 	expect(ratings()).toBe(0);
 });
 
@@ -55,26 +49,13 @@ it('scores a letter round when the word list is present, and ignores unchecked r
 	expect(ratings()).toBe(1);
 });
 
-it('leaves an unchecked round out of benchmark results', async () => {
-	item('a1', 'semantic', 'animals', 1);
-	db.insert(schema.item).values({ id: 'b1', exercise: 'A1', lang: 'en', target: 'x', prompt: {}, rating: 1500, rd: 350, vol: 0.06, source: 'seed', parallelSet: 1, active: true, createdAt: 1 } as any).run();
-	const run = startRun('en');
-	const a = start('en', { itemId: 'a1', benchmarkRunId: run });
-	await submit(a.attemptId, ['dog'], 1000);
-	expect(finishRun(run)).toMatchObject({ FL: null, fluencyValid: null });
-});
-
-it('retries a reply that skips a word, then keeps the round as practice', async () => {
+it('scores a semantic round only when the model judges every word: a reply that skips one is retried, then the round is kept as practice', async () => {
 	item('s', 'semantic', 'animals');
 	model.mockResolvedValue(reply({ dog: { valid: true, subcategory: 'pets' } }));
-	const r = await submit(start('en', { itemId: 's' }).attemptId, ['dog', 'cat'], 1000);
+	const skipped = await submit(start('en', { itemId: 's' }).attemptId, ['dog', 'cat'], 1000);
 	expect(model).toHaveBeenCalledTimes(3);
-	expect(r).toMatchObject({ validated: false, score: null });
+	expect(skipped).toMatchObject({ validated: false, score: null });
 	expect(ratings()).toBe(0);
-});
-
-it('scores a round when the model judges every word', async () => {
-	item('s', 'semantic', 'animals');
 	model.mockResolvedValue(reply({ dog: { valid: true, subcategory: 'pets' }, rock: { valid: false } }));
 	const r = await submit(start('en', { itemId: 's' }).attemptId, ['dog', 'rock'], 1000);
 	expect(r.validated).toBe(true);

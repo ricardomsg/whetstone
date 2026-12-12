@@ -1,21 +1,16 @@
 import { expect, it } from 'vitest';
 import { tailscaleLoginMatches, tailscaleRequestAllowed } from '../src/lib/core/identity';
 
-it('is off when no login is configured', () => {
+it('accepts only exactly the configured login, and nobody when none is configured', () => {
 	expect(tailscaleLoginMatches('someone@example.com', '')).toBe(false);
 	expect(tailscaleLoginMatches('someone@example.com', '  ')).toBe(false);
-});
-
-it('accepts only exactly the configured login', () => {
 	expect(tailscaleLoginMatches('someone@example.com', 'someone@example.com ')).toBe(true);
 	expect(tailscaleLoginMatches('Someone@example.com', 'someone@example.com')).toBe(false);
 	expect(tailscaleLoginMatches(' someone@example.com', 'someone@example.com')).toBe(false);
 	expect(tailscaleLoginMatches(null, 'someone@example.com')).toBe(false);
 	expect(tailscaleLoginMatches('', 'someone@example.com')).toBe(false);
 	expect(tailscaleLoginMatches('other@example.com', 'someone@example.com')).toBe(false);
-});
-
-it('refuses a combined header, as when a forged value is appended', () => {
+	// a combined header, as when a forged value is appended
 	expect(tailscaleLoginMatches('other@example.com, someone@example.com', 'someone@example.com')).toBe(false);
 	expect(tailscaleLoginMatches('someone@example.com, someone@example.com', 'someone@example.com')).toBe(false);
 });

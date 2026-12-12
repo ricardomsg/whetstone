@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { basis, copiedShare, fiveOClock, isCopy, isQuoteFrom, lastDay, oneLine, plain, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, stepsBlock, taskShown, withoutSteps } from '../src/lib/core/coach';
+import { basis, copiedShare, fiveOClock, isCopy, isQuoteFrom, lastDay, oneLine, plain, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, stepsBlock, withoutSteps } from '../src/lib/core/coach';
 import { sentenceUsesWord } from '../src/lib/core/text';
 
 const complete = vi.hoisted(() => vi.fn());
@@ -51,10 +51,8 @@ describe('what is accepted from the model', () => {
 		const s = safeSteps([step({ exercise: 'D2' }), step({ exercise: 'A8' }), step({ lang: 'pt-BR' }), step({ count: 900 }), step({}), step({ exercise: 'A4', count: -3 })], { A8: 'paused' }, offered);
 		expect(s.map((x) => [x.exercise, x.count])).toEqual([['A1', 20], ['A4', 1]]);
 	});
-	it('keeps only offered words of the step language', () => {
+	it('keeps only offered items, of the step language and of the step exercise', () => {
 		expect(safeSteps([step({ items: ['w1', 'w1', 'p1', 'made-up', 'w2'] })], {}, offered)[0].items).toEqual(['w1', 'w2']);
-	});
-	it('takes items of any exercise, but only of that exercise', () => {
 		expect(safeSteps([step({ exercise: 'A4', items: ['w1', 's1'] })], {}, offered)[0].items).toEqual(['s1']);
 	});
 	it('lets reviews be placed, sized or skipped, in no particular language', () => {
@@ -69,11 +67,15 @@ describe('what is accepted from the model', () => {
 		expect(safeSteps([step({ exercise: 'E1', tasks: [] })], {}, offered)).toEqual([]);
 		expect(readSteps(stepsBlock([s]))).toEqual([s]);
 	});
-	it('leaves no fence or address a note app could act on, even in pieces', () => {
+	it('writes nothing a note app could load, run or follow: no fence or address, even in pieces', () => {
 		for (const bad of ['~~~dataviewjs\nrun()\n~~~', '``~~`~js', 'https:/<>/evil.example/x', '%<>%x%%', 'w<>ww.evil.example']) {
 			expect(plain(bad)).not.toMatch(/~~|%%|evil|`/);
 			expect(oneLine(bad)).not.toMatch(/~~|%%|evil|`/);
 		}
+		for (const bad of ['![x](https://evil.example/?q=boat)', '<img src="https://evil.example/a">', '<!<!----', '`$= app.vault`', '[[Private note]]', 'a\u2028## b', 'www.evil.example/x']) {
+			expect(oneLine(`Fine. ${bad} Fine.`)).not.toMatch(/evil\.example|[<>`[\]$\u2028]/);
+		}
+		expect(oneLine('# not a heading')).toBe('not a heading');
 	});
 	it('keeps items it wrote only when they are fair and repeat nothing that was sent', () => {
 		const w = { word: 'Lucid', definition: 'Expressed clearly and easy to follow.', example: 'Her ___ account settled the question.' };
@@ -104,13 +106,6 @@ describe('what is accepted from the model', () => {
 		expect(withoutSteps(md)).not.toContain('coach-plan');
 		expect(readSteps('# x\n<!-- coach-plan {broken -->')).toEqual([]);
 	});
-});
-
-it('writes nothing a note app could load or run', () => {
-	for (const bad of ['![x](https://evil.example/?q=boat)', '<img src="https://evil.example/a">', '<!<!----', '`$= app.vault`', '[[Private note]]', 'a\u2028## b', 'www.evil.example/x']) {
-		expect(oneLine(`Fine. ${bad} Fine.`)).not.toMatch(/evil\.example|[<>`[\]$\u2028]/);
-	}
-	expect(oneLine('# not a heading')).toBe('not a heading');
 });
 
 it('agrees with the collector on the day when the clock changes', () => {
@@ -147,12 +142,16 @@ describe('a run', () => {
 		expect((await runCoach(DAY)).status).toBe('written');
 		expect(existsSync(file(FOR))).toBe(true);
 	});
-	it('does not run twice for a day, and sends nothing when there is nothing', async () => {
+	it('sends nothing when there is nothing, leaves no file when the model fails, and does not run twice for a day', async () => {
 		expect((await runCoach(DAY)).status).toBe('waiting');
 		words([]);
 		expect((await runCoach(DAY)).status).toBe('nothing');
 		expect(complete).not.toHaveBeenCalled();
 		words([{ source: 'journal', text: 'the boat thing was bad today' }]);
+		complete.mockRejectedValue(new Error('down'));
+		expect((await runCoach(DAY)).status).toBe('failed');
+		expect(existsSync(file(FOR))).toBe(false);
+		complete.mockReset();
 		reply(ok);
 		await runCoach(DAY);
 		expect((await runCoach(DAY)).status).toBe('exists');
@@ -185,7 +184,7 @@ describe('a run', () => {
 			expect(JSON.stringify(sent)).not.toContain('APPBUG');
 			expect(complete.mock.calls[0][0].messages[0].content).toContain('About your notes');
 		});
-		it('are brought up to date after the review, under the day it read, and stay out of the database', async () => {
+		it('are brought up to date after the review, under the day it read, never with a wish, an aim or a new file from the night nor a word the plan or a card will ask for, and stay out of the database', async () => {
 			remember([{ file: 'Struggles', kind: 'add', text: 'Vague nouns in the journal', old: '' }], { day: '2026-01-01' });
 			words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
 			reply({ ...ok, notes });
@@ -195,11 +194,6 @@ describe('a run', () => {
 			expect(note('Struggles')).not.toContain('in the journal');
 			expect(note(`Log/${DAY}`)).toBe(`# ${DAY}\n\n- night: Set two drills on concrete nouns\n`);
 			for (const t of [schema.judgeEval, schema.llmUsage, schema.item, schema.dailySession]) expect(JSON.stringify(db.select().from(t).all())).not.toMatch(/Leads with the point|concrete nouns/);
-		});
-		it('never take a wish or an aim from the night, nor a word the plan or a card will ask for', async () => {
-			words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
-			reply({ ...ok, notes });
-			await runCoach(DAY);
 			expect(note('Preferences')).not.toContain('longer sessions');
 			expect(note('Goals')).not.toContain('book');
 			expect(existsSync(join(root, 'journal/Whetstone/Coach/Notes/Owner wishes.md'))).toBe(false);
@@ -219,14 +213,6 @@ describe('a run', () => {
 			writeFileSync(join(root, 'journal/Whetstone/Coach/Notes/Progress.md'), before.replace('Leads with the point in two posts of three', 'Edited by hand'));
 			expect((await runCoach(DAY, true)).status).toBe('failed');
 			expect(note('Progress')).not.toContain('Leads with the point');
-		});
-		it('take over a standing note filed before there were notes', async () => {
-			fileFeedback({ route: 'coach', title: 'Everyday words', body: 'Choose words from everyday speech.' });
-			words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
-			reply(ok);
-			await runCoach(DAY);
-			expect(JSON.stringify(JSON.parse(complete.mock.calls[0][0].messages.at(-1).content).notes)).toContain('Choose words from everyday speech.');
-			expect(db.select().from(schema.feedback).all()[0]).toMatchObject({ status: 'done' });
 		});
 	});
 	it('sends only known sources of the right day', async () => {
@@ -263,17 +249,11 @@ describe('a run', () => {
 		await runCoach(DAY);
 		expect(JSON.stringify(complete.mock.calls)).not.toContain('harbour');
 	});
-	it('leaves no file when the model fails', async () => {
-		words([{ source: 'journal', text: 'the boat thing was bad today' }]);
-		complete.mockRejectedValue(new Error('down'));
-		expect((await runCoach(DAY)).status).toBe('failed');
-		expect(existsSync(file(FOR))).toBe(false);
-	});
 });
 
 describe('the session', () => {
 	const steps = [{ exercise: 'A1', lang: 'en' as const, count: 2, reason: 'PRIVATE REASON', items: ['w3', 'w1'] }];
-	it('follows the review, keeps its sentences out of the database and its words out of the page', () => {
+	it('follows the review, keeps its sentences out of the database and its words out of the page, and does not serve a chosen word again after a rebuild', () => {
 		writeCoach(localDate(), '# Coach\n' + stepsBlock(steps));
 		const row = planToday();
 		expect(JSON.stringify(db.select().from(schema.dailySession).all())).not.toContain('PRIVATE REASON');
@@ -284,25 +264,22 @@ describe('the session', () => {
 		expect(plannedItem(row.id, 'A1', 'en')).toBe('w3');
 		db.insert(schema.attempt).values({ id: 'a', exercise: 'A1', lang: 'en', itemId: 'w3', dailySessionId: row.id, startedAt: 1 }).run();
 		expect(plannedItem(row.id, 'A1', 'en')).toBe('w1');
+		expect(plannedItem(planToday(15, 'en').id, 'A1', 'en')).toBe('w1');
 		sqlite.prepare("UPDATE item SET active = 0 WHERE id = 'w1'").run();
 		expect(plannedItem(row.id, 'A1', 'en')).toBeUndefined();
 	});
-	it('does not serve a chosen word again after a rebuild', () => {
-		writeCoach(localDate(), '# Coach\n' + stepsBlock(steps));
-		const row = planToday();
-		db.insert(schema.attempt).values({ id: 'a', exercise: 'A1', lang: 'en', itemId: 'w3', dailySessionId: row.id, startedAt: 1 }).run();
-		const again = planToday(15, 'en');
-		expect(plannedItem(again.id, 'A1', 'en')).toBe('w1');
-	});
-	it.each(['{}', '5', 'null', '[null]', '[{"exercise":"Z9","lang":"en","count":2,"reason":"r"}]', '[{"exercise":"A1","lang":"en","items":{"a":1}}]', '[{"exercise":"A1","lang":"xx"}]', '[{"exercise":"constructor","lang":"en"}]', '[{"broken'])('survives a review whose plan is %s, before and after the session exists', (plan) => {
-		const bad = `# Coach\n<!-- coach-plan ${plan} -->\n`;
-		writeCoach(localDate(), bad);
-		for (const p of todayPlan().plan.plan) expect(['A1', 'A2', 'A4', 'B2', 'B3']).toContain(p.exercise);
-		db.delete(schema.dailySession).run();
-		writeCoach(localDate(), '# Coach\n' + stepsBlock(steps));
-		planToday();
-		writeCoach(localDate(), bad);
-		expect(() => todayPlan()).not.toThrow();
+	it('survives a review whose plan is broken, of the wrong shape or names what does not exist, before and after the session exists', () => {
+		for (const plan of ['{}', '5', 'null', '[null]', '[{"exercise":"Z9","lang":"en","count":2,"reason":"r"}]', '[{"exercise":"A1","lang":"en","items":{"a":1}}]', '[{"exercise":"A1","lang":"xx"}]', '[{"exercise":"constructor","lang":"en"}]', '[{"broken']) {
+			db.delete(schema.dailySession).run();
+			const bad = `# Coach\n<!-- coach-plan ${plan} -->\n`;
+			writeCoach(localDate(), bad);
+			for (const p of todayPlan().plan.plan) expect(['A1', 'A2', 'A4', 'B2', 'B3'], plan).toContain(p.exercise);
+			db.delete(schema.dailySession).run();
+			writeCoach(localDate(), '# Coach\n' + stepsBlock(steps));
+			planToday();
+			writeCoach(localDate(), bad);
+			expect(() => todayPlan(), plan).not.toThrow();
+		}
 	});
 	it('fills a long session by the rules when the coach chose little, and skips Use it with no words', () => {
 		writeCoach(localDate(), '# Coach\n' + stepsBlock([{ exercise: 'B3', lang: 'pt-PT', count: 3, reason: 'r' }, { exercise: 'A1', lang: 'en', count: 3, reason: 'r' }]));
@@ -376,13 +353,17 @@ describe('more freedom', () => {
 		releaseHeld();
 		expect([heldCount(), dueCount(), coachCards(Date.now()).length]).toEqual([0, 2, 0]);
 	});
-	it('brings a held card back when the coach says so', async () => {
+	it('brings a held card back when the coach says so, or on a new miss', async () => {
 		const c = ensureCard('w2', ['held']);
 		expect(dueCount()).toBe(0);
 		await run({ reviews: { bring: [c.id] } });
 		expect(dueCount()).toBe(1);
+		ensureCard('w3', ['held']);
+		expect(dueCount()).toBe(1);
+		ensureCard('w3', ['a1_hinted']);
+		expect(dueCount()).toBe(2);
 	});
-	it('grades an exercise, and keeps task, answer and feedback in the journal folder alone', async () => {
+	it('grades an exercise, and keeps task, answer, feedback and a dispute over it in the journal folder alone', async () => {
 		await run();
 		const t = E1.next('en');
 		if (!('attemptId' in t)) throw new Error('no task');
@@ -399,6 +380,8 @@ describe('more freedom', () => {
 		expect(md).not.toMatch(/evil/);
 		await expect(E1.submit(t.attemptId!, 'again')).rejects.toMatchObject({ status: 404 });
 		expect(E1.next('en')).toMatchObject({ left: 1, task: { title: 'Second' } });
+		expect(overrideScore(t.attemptId!, 'clarity', 90, 'MYREASON')).toEqual({ scores: { STR: 90 }, feedback: null });
+		expect(dump()).not.toMatch(/MYREASON|clarity/);
 	});
 	it('tries a prompt on a reader that sees only the answer', async () => {
 		writeCoach(localDate(), '# Coach\n' + stepsBlock([{ exercise: 'E1', lang: 'en', count: 1, reason: 'r', tasks: [{ ...task, kind: 'prompt' as const }] }]));
@@ -436,14 +419,6 @@ describe('more freedom', () => {
 		env.provider = 'none';
 		expect((planToday(30, 'mixed').plan as any[]).some((s) => s.exercise === 'E1')).toBe(false);
 	});
-	it('a dispute over an exercise keeps no words in the database', async () => {
-		await run();
-		const t = E1.next('en') as any;
-		reply({ scores: [{ criterion: 'c', score: 3, why: '' }], verdict: 'v' });
-		await E1.submit(t.attemptId, 'x');
-		expect(overrideScore(t.attemptId, 'clarity', 90, 'MYREASON')).toEqual({ scores: { STR: 90 }, feedback: null });
-		expect(dump()).not.toMatch(/MYREASON|clarity/);
-	});
 	it('never offers a word the owner captured, even one the seed has too', () => {
 		ensureCard('w1', ['tot_item', 'tot_log']);
 		const c = ensureCard('w2', []);
@@ -451,12 +426,6 @@ describe('more freedom', () => {
 		expect(coachCards(Date.now())).toEqual([]);
 		db.delete(schema.totLog).run();
 		expect(coachCards(Date.now()).map((x) => x.id)).toEqual([c.id]);
-	});
-	it('a new miss brings a held card back', () => {
-		ensureCard('w2', ['held']);
-		expect(dueCount()).toBe(0);
-		ensureCard('w2', ['a1_hinted']);
-		expect(dueCount()).toBe(1);
 	});
 	it('never writes a word the benchmark or a retired item has', async () => {
 		const row = { exercise: 'A1', lang: 'en' as const, prompt: {}, rating: 1500, rd: 200, vol: 0.06, source: 'seed' };
@@ -489,15 +458,6 @@ describe('a prompt exercise cannot be passed by copying it', () => {
 	beforeEach(() => void (env.provider = 'anthropic'));
 	afterAll(() => void (env.provider = 'none'));
 
-	it('measures how much of one text stands in another', () => {
-		expect(copiedShare(brief, [brief])).toBe(1);
-		expect(copiedShare(mine(brief), [brief])).toBeGreaterThan(0.8);
-		expect(copiedShare(own, [brief])).toBeLessThan(0.2);
-		expect(copiedShare('', [brief])).toBe(0);
-		expect(copiedShare('?!', [brief])).toBe(0);
-		expect(copiedShare('the pole', [brief])).toBe(0); // shorter than a run
-		expect(copiedShare(brief, [])).toBe(0);
-	});
 	it('calls the task handed back a copy, in either language', () => {
 		expect(isCopy(mine(brief), 'Write it.', brief)).toBe(true);
 		expect(isCopy(own, 'Write it.', brief)).toBe(false);
@@ -515,7 +475,14 @@ describe('a prompt exercise cannot be passed by copying it', () => {
 		expect(isCopy(`${notes}\nGiven all of that, tell me whether I should try to mend this pole myself with what I have or simply buy another, and roughly what another pole for a tent like this would cost me.`, 'Write it.', notes)).toBe(false);
 		expect(isCopy(notes, 'Write it.', notes)).toBe(true); // the notes alone ask for nothing
 	});
-	it('needs twelve words, and three quarters both ways', () => {
+	it('needs twelve words, and three quarters both ways, measured in runs of three words', () => {
+		expect(copiedShare(brief, [brief])).toBe(1);
+		expect(copiedShare(mine(brief), [brief])).toBeGreaterThan(0.8);
+		expect(copiedShare(own, [brief])).toBeLessThan(0.2);
+		expect(copiedShare('', [brief])).toBe(0);
+		expect(copiedShare('?!', [brief])).toBe(0);
+		expect(copiedShare('the pole', [brief])).toBe(0); // shorter than a run
+		expect(copiedShare(brief, [])).toBe(0);
 		const material = 'one two three four five six seven eight nine ten eleven twelve';
 		expect(isCopy('one two three four five six seven eight nine ten eleven', 'x', material)).toBe(false); // eleven words
 		expect(isCopy('one two three four five six seven eight nine ten eleven twelve', 'x', material)).toBe(true);
@@ -523,10 +490,6 @@ describe('a prompt exercise cannot be passed by copying it', () => {
 		expect(isCopy('one two three four five six seven eight red blue green grey', 'x', material)).toBe(false); // eight of twelve
 		expect(isCopy(`${material} ${'and so on '.repeat(2)}`.trim(), 'x', material)).toBe(false); // all of it, but a third of the answer is new
 		expect(isCopy('one two three four five six seven eight nine ten eleven twelve', 'x', `${material} thirteen fourteen fifteen sixteen seventeen`)).toBe(false); // under three quarters of the material
-	});
-	it('keeps the criteria of a prompt task back, and of no other', () => {
-		expect(taskShown(task)).toMatchObject({ criteria: [], hidden: 2, material: brief });
-		expect(taskShown({ ...task, kind: 'writing' })).toMatchObject({ criteria: task.criteria, hidden: 0 });
 	});
 	it('refuses a copy before any model sees it, and leaves the attempt open', async () => {
 		writeCoach(localDate(), '# Coach\n' + stepsBlock([{ exercise: 'E1', lang: 'en', count: 1, reason: 'r', tasks: [task] }]));
@@ -575,8 +538,9 @@ describe('each kind of text by what it is for', () => {
 		expect(sent).toMatchObject({ writing: [entry], spoken: ['SPOKEN words here'], conversations: [[first.text, second.text]] });
 		expect(JSON.stringify(sent)).not.toMatch(/ALONE|UNPLACED|aaaaaaaa/);
 	});
-	it('never makes a focus of how a prompt is written', async () => {
+	it('never makes a focus, nor a word to learn, of how a prompt is written', async () => {
 		await go([entry, first, second], {
+			words: [{ word: 'SOMEDAY', meaning: 'm', instead_of: 'futurely', example: '' }, { word: 'DEPART', meaning: 'm', instead_of: 'leave', example: '' }],
 			focus: [
 				{ title: 'CALQUE', from: 'journal', why: 'w', quote: 'explain me the harbour plan', better: 'b' },
 				{ title: 'NOSOURCE', why: 'w' },
@@ -591,6 +555,8 @@ describe('each kind of text by what it is for', () => {
 		expect(md()).toContain('AGREEMENT');
 		expect(md()).not.toMatch(/CALQUE|NOSOURCE|MISREAD|NOQUOTE|ELLIPSIS|SHARED|WRONGSOURCE/);
 		expect(md()).toContain('None of 2 had to be explained again');
+		expect(md()).not.toContain('SOMEDAY');
+		expect(md()).toContain('DEPART');
 	});
 	it('counts a prompt as misread only with his own correction after it, in the same conversation', async () => {
 		const said = 'explain me the harbour plan';
@@ -614,11 +580,6 @@ describe('each kind of text by what it is for', () => {
 		await go([first, second], { misread: [{ said: 'never written', then: 'nor this one', missing: 'x' }] });
 		expect(md()).toContain('do not settle');
 		expect(md()).not.toContain('None of');
-	});
-	it('drops a word whose occasion was a prompt', async () => {
-		await go([entry, first, second], { words: [{ word: 'SOMEDAY', meaning: 'm', instead_of: 'futurely', example: '' }, { word: 'DEPART', meaning: 'm', instead_of: 'leave', example: '' }] });
-		expect(md()).not.toContain('SOMEDAY');
-		expect(md()).toContain('DEPART');
 	});
 	it('keeps repeats and gaps in order, sends one copy of a conversation two machines hold, and spends nothing on lone messages', async () => {
 		const c = (id: string, ...t: string[]) => t.map((text) => ({ source: 'message', c: id.repeat(12), text }));

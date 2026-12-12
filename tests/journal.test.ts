@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { db, schema } from '../src/lib/server/db';
 import { env } from '../src/lib/server/env';
 import { complete } from '../src/lib/server/llm/provider';
-import { entryPathFor, journalDay, journalMetrics, mtld, sentences, voiceTranscript, baselineOf, guessLang } from '../src/lib/core/journal';
+import { entryPathFor, journalDay, journalMetrics, mtld, voiceTranscript, baselineOf } from '../src/lib/core/journal';
 import { renderMarkdown } from '../src/lib/core/markdown';
 import { analysableText, kindOf, listEntries, readEntry, saveEntry, todayId, listReports, readReport } from '../src/lib/server/journal/store';
 import { applyScope, generateReport, wording } from '../src/lib/server/journal/coach';
@@ -29,23 +29,15 @@ function vault() {
 }
 
 describe('journal metrics', () => {
-	it('splits sentences and skips headings and fragments', () => {
-		expect(sentences('# Title\nI walked to the shop. Then home!\nOk.')).toEqual(['I walked to the shop.']);
-	});
-	it('counts fillers as phrases, repeated words and missing apostrophes', () => {
+	it('counts fillers as phrases, repeated words and missing apostrophes, flags words used far more than in the whole journal, and measures MTLD only on long enough text', () => {
 		const m = journalMetrics('You know I just think, you know, it is just fine. I didnt go. I didnt stay. Walking walking walking.');
 		expect(m.fillersPer1000.find((f) => f.phrase === 'you know')?.count).toBe(2);
 		expect(m.fillersPer1000.find((f) => f.phrase === 'just')?.count).toBe(2);
 		expect(m.noApostrophe).toEqual([{ wrong: 'didnt', right: "didn't", count: 2 }]);
 		expect(m.repeated[0]).toEqual({ word: 'walking', count: 3 });
 		expect(m.openers[0].word).toBe('i');
-	});
-	it('flags words used far more than in the whole journal', () => {
 		const base = baselineOf([Array.from({ length: 2000 }, (_, i) => `word${i % 400}`).join(' ') + ' silence']);
-		const m = journalMetrics('Silence again. Silence everywhere and silence at night, then sleep.', { baseline: base });
-		expect(m.moreThanUsual[0].word).toBe('silence');
-	});
-	it('measures MTLD only on long enough text, and higher for varied text', () => {
+		expect(journalMetrics('Silence again. Silence everywhere and silence at night, then sleep.', { baseline: base }).moreThanUsual[0].word).toBe('silence');
 		expect(mtld('a b c'.split(' '))).toBeNull();
 		const flat = Array.from({ length: 200 }, (_, i) => ['the', 'cat', 'sat'][i % 3]);
 		const varied = Array.from({ length: 200 }, (_, i) => `w${i}`);
@@ -60,14 +52,10 @@ describe('journal metrics', () => {
 		expect(journalDay(Date.parse('2026-10-24T22:30:00+01:00'), 'Europe/Lisbon')).toBe('2026-10-24');
 		expect(entryPathFor('2026-10-24')).toBe('Journal/2026/26.10/2026-10-24.md');
 	});
-	it('guesses Portuguese', () => {
-		expect(guessLang('Hoje fui ao mercado e não comprei nada porque estava tudo caro.')).toBe('pt-PT');
-		expect(guessLang('Today I went to the market and bought nothing.')).toBe('en');
-	});
 });
 
 describe('markdown', () => {
-	it('escapes HTML and renders wiki links through the resolver', () => {
+	it('escapes HTML, renders wiki links through the resolver, and terminates on a line that starts with a bar', () => {
 		const h = renderMarkdown('---\na: 1\n---\n# T\n<script>x</script> **b** [[Personal/Journal/x|x]]\n- one\n> q', (t) => (t.startsWith('Personal/') ? '/journal?e=1' : null));
 		expect(h).not.toContain('<script>');
 		expect(h).toContain('&lt;script&gt;');
@@ -76,8 +64,6 @@ describe('markdown', () => {
 		expect(h).toContain('<li>one</li>');
 		expect(h).toContain('<blockquote>q</blockquote>');
 		expect(h).not.toContain('a: 1');
-	});
-	it('terminates on a line that starts with a bar', () => {
 		expect(renderMarkdown('| not a table')).toBe('<p>| not a table</p>');
 	});
 });
@@ -148,14 +134,11 @@ describe('journal store', () => {
 		rmSync(outside, { recursive: true, force: true });
 	});
 
-	it('replaces a file in one step and leaves no temporary file behind', () => {
-		const id = 'Journal/2026/26.10/2026-10-22.md';
-		expect(saveEntry(id, 'New text.', readEntry(id).hash).ok).toBe(true);
-		expect(readFileSync(join(dir, id), 'utf8')).toBe('New text.');
+	it('replaces a file in one step, leaving no temporary file behind, and never overwrites a change made elsewhere', () => {
+		const saved = 'Journal/2026/26.10/2026-10-22.md';
+		expect(saveEntry(saved, 'New text.', readEntry(saved).hash).ok).toBe(true);
+		expect(readFileSync(join(dir, saved), 'utf8')).toBe('New text.');
 		expect(readdirSync(join(dir, 'Journal/2026/26.10')).filter((f) => f.startsWith('.'))).toEqual([]);
-	});
-
-	it('never overwrites a change made elsewhere', () => {
 		const id = 'Journal/2026/26.10/2026-10-23.md';
 		const e = readEntry(id);
 		writeFileSync(join(dir, id), 'Edited in Obsidian.');

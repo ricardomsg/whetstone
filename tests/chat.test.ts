@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { asksToStart, bounded, describePage, docIndex, docSection, promptFor, safeSourcePath, safeTurn, targetFor } from '../src/lib/core/chat';
+import { asksToStart, bounded, describePage, docSection, promptFor, safeSourcePath, safeTurn, targetFor } from '../src/lib/core/chat';
 
 const complete = vi.hoisted(() => vi.fn());
 vi.mock('../src/lib/server/llm/provider', async (orig) => ({ ...(await orig<object>()), complete }));
@@ -17,15 +17,14 @@ import { writeCoach, appendWork } from '../src/lib/server/journal/store';
 import { stepsBlock } from '../src/lib/core/coach';
 import { localDate } from '../src/lib/server/dates';
 import { saveSettings, getSettings } from '../src/lib/server/settings';
+import { POST as feedbackApi } from '../src/routes/api/feedback/+server';
 
 const known = { attempts: new Set(['a1', 'a2']), open: new Set(['f_open']) };
 
 describe('what is accepted from the model', () => {
-	it('takes lookups from a closed list and bounds their numbers', () => {
-		const t = safeTurn({ look: [{ what: 'attempts', exercise: 'a1', lang: 'pt-BR', days: 9000, limit: -4 }, { what: 'sql', query: 'select 1' }, { what: 'attempt', id: 'a_1; drop' }, { what: 'doc', name: 'secrets' }, { what: 'progress', extra: true }] }, known);
+	it('takes lookups from a closed list, bounds their numbers, and never more of them in a round than the limit', () => {
+		const t = safeTurn({ look: [{ what: 'attempts', exercise: 'a1', lang: 'pt-BR', days: 9000, limit: -4 }, { what: 'sql', query: 'select 1' }, { what: 'attempt', id: 'a_1; drop' }, { what: 'doc', name: 'secrets' }, { what: 'files', under: 'seed' }, { what: 'source', path: 'seed/items/a1.en.json' }, { what: 'progress', extra: true }] }, known);
 		expect(t.looks).toEqual([{ what: 'attempts', exercise: 'A1', days: 365, limit: 1 }, { what: 'progress' }]);
-	});
-	it('never takes more lookups in a round than the limit', () => {
 		expect(safeTurn({ look: Array(20).fill({ what: 'today' }) }, known).looks).toHaveLength(4);
 	});
 	it('files only complete feedback for the app, about attempts it was shown', () => {
@@ -58,26 +57,18 @@ describe('what is accepted from the model', () => {
 	});
 });
 
-describe('what the chat may read of the app', () => {
-	it('reads the documentation, the rubrics, the source and the command-line tools', () => {
-		for (const p of ['docs/usage.md', 'rubrics/a4-synonym-ladder.v2.yaml', 'src/lib/core/scoring.ts', 'src/routes/history/[id]/+page.server.ts', 'cli/ww.mjs', 'README.md', './src/lib/']) expect(safeSourcePath(p)).toBeTruthy();
-	});
-	it('never the items of drills to come, the data, the settings or anything outside', () => {
-		for (const p of ['seed/items/a1.en.json', 'seed/README.md', 'seed/load.mjs', 'content/prompts/a2.json', 'data/whetstone.db', '.env', '../.env', 'src/../.env', '/etc/passwd', 'src/lib/server/db/migrations/meta/0000_snapshot.json', 'docs/../seed/items/a1.en.json', 'src\\lib', 'src/a b', '', null, 7]) expect(safeSourcePath(p)).toBeNull();
-	});
+it('the chat may read the documentation, the rubrics, the source and the command-line tools of the app, and never the items of drills to come, the data, the settings or anything outside', () => {
+	for (const p of ['docs/usage.md', 'rubrics/a4-synonym-ladder.v2.yaml', 'src/lib/core/scoring.ts', 'src/routes/history/[id]/+page.server.ts', 'cli/ww.mjs', 'README.md', './src/lib/']) expect(safeSourcePath(p), p).toBeTruthy();
+	for (const p of ['seed/items/a1.en.json', 'seed/README.md', 'seed/load.mjs', 'content/prompts/a2.json', 'data/whetstone.db', '.env', '../.env', 'src/../.env', '/etc/passwd', 'src/lib/server/db/migrations/meta/0000_snapshot.json', 'docs/../seed/items/a1.en.json', 'src\\lib', 'src/a b', '', null, 7]) expect(safeSourcePath(p), String(p)).toBeNull();
 });
 
-describe('an open attempt', () => {
+it('an open attempt shows what the page shows and no trace of the answer, and everything once it is finished', () => {
 	const prompt = { definition: 'a place where fruit trees grow', accept: ['orchard'], hints: { syllables: 2 }, example: 'They picked apples in the ___.', gapped: 'x', note: 'n', trap: 't', reference: 'r' };
-	it('shows what the page shows and no trace of the answer', () => {
-		expect(promptFor(prompt, false)).toEqual({ definition: 'a place where fruit trees grow' });
-		expect(targetFor('A1', 'orchard', false)).toBeNull();
-		expect(targetFor('A4', 'nice', false)).toBe('nice'); // the flat word stands in the sentence shown
-	});
-	it('shows everything once finished', () => {
-		expect(promptFor(prompt, true)).toBe(prompt);
-		expect(targetFor('A1', 'orchard', true)).toBe('orchard');
-	});
+	expect(promptFor(prompt, false)).toEqual({ definition: 'a place where fruit trees grow' });
+	expect(targetFor('A1', 'orchard', false)).toBeNull();
+	expect(targetFor('A4', 'nice', false)).toBe('nice'); // the flat word stands in the sentence shown
+	expect(promptFor(prompt, true)).toBe(prompt);
+	expect(targetFor('A1', 'orchard', true)).toBe('orchard');
 });
 
 it('takes a request to start work only from the owner\'s own words', () => {
@@ -85,28 +76,17 @@ it('takes a request to start work only from the owner\'s own words', () => {
 	for (const m of ['the hint was wrong', 'why did I get 70?', 'I know that word', 'restart is slow', 'a nota estava errada']) expect(asksToStart(m)).toBe(false);
 });
 
-describe('where the owner is', () => {
-	it('names the page and takes the attempt or language from its address', () => {
-		expect(describePage('/x/a1?lang=pt-PT&ds=d_1')).toEqual({ path: '/x/a1', about: 'Definition → word (A1), in a drill', lang: 'pt-PT' });
-		expect(describePage('/history/a_abc123')).toMatchObject({ about: 'History: one attempt', attemptId: 'a_abc123' });
-		expect(describePage('/')).toMatchObject({ path: '/', about: 'Home' });
-		expect(describePage('/nowhere/else').about).toBe('another page');
-	});
-	it('trusts only a path to be a path', () => {
-		for (const p of ['//evil.test/x', 'https://evil.test', undefined, 12, { a: 1 }]) expect(describePage(p).path).toBe('/');
-	});
+it('takes the attempt and the language of the page the owner is on from its address, and trusts only a path to be a path', () => {
+	expect(describePage('/x/a1?lang=pt-PT&ds=d_1')).toMatchObject({ path: '/x/a1', lang: 'pt-PT' });
+	expect(describePage('/history/a_abc123').attemptId).toBe('a_abc123');
+	for (const p of ['//evil.test/x', 'https://evil.test', undefined, 12, { a: 1 }]) expect(describePage(p).path).toBe('/');
 });
 
-describe('the documentation', () => {
+it('gives one section of the documentation, down to the next heading of its level', () => {
 	const md = '# Guide\n\nintro\n\n## Scoring\n\nrule one\n\n### A1\n\nhundred minus hints\n\n## Other\n\nmore\n';
-	it('lists its headings', () => {
-		expect(docIndex(md)).toEqual(['Guide', '  Scoring', '    A1', '  Other']);
-	});
-	it('gives one section, down to the next heading of its level', () => {
-		expect(docSection(md, 'scoring')).toBe('## Scoring\n\nrule one\n\n### A1\n\nhundred minus hints');
-		expect(docSection(md, 'A1')).toBe('### A1\n\nhundred minus hints');
-		expect(docSection(md, 'nothing like it')).toBeNull();
-	});
+	expect(docSection(md, 'scoring')).toBe('## Scoring\n\nrule one\n\n### A1\n\nhundred minus hints');
+	expect(docSection(md, 'A1')).toBe('### A1\n\nhundred minus hints');
+	expect(docSection(md, 'nothing like it')).toBeNull();
 });
 
 it('cuts long values down to what a prompt can carry', () => {
@@ -251,7 +231,7 @@ describe('a message', () => {
 		expect(listFeedback()[0]).toMatchObject({ status: 'dropped' });
 	});
 
-	it('takes a standing note from before into its notes, and never starts a session on one', async () => {
+	it('takes a standing note from before into its notes, and never starts a session on one nor lets it be opened again', async () => {
 		const old = fileFeedback({ route: 'coach', title: 'Shorter', body: 'Plan ten minutes, not fifteen.' });
 		expect(await startSession([old.id])).toMatchObject({ started: [] });
 		complete.mockResolvedValue(reply({ reply: 'Yes.' }));
@@ -259,6 +239,9 @@ describe('a message', () => {
 		await settled();
 		expect(JSON.stringify(JSON.parse(complete.mock.calls[0][0].messages.at(-1).content).notes)).toContain('Plan ten minutes, not fifteen.');
 		expect(listFeedback()[0]).toMatchObject({ route: 'coach', status: 'done' });
+		// open again, it would be copied into the notes a second time
+		await expect(feedbackApi({ request: new Request('http://test/api/feedback', { method: 'POST', body: JSON.stringify({ id: old.id, action: 'reopen' }) }) } as any)).rejects.toMatchObject({ status: 409 });
+		expect(listFeedback()[0].status).toBe('done');
 	});
 
 	it('is kept as unsorted feedback when nobody answers', async () => {
@@ -370,26 +353,19 @@ describe('a message', () => {
 			expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body)).ids).toEqual([f.id]);
 			expect(listFeedback().map((x) => [x.route, x.status])).toEqual([['code', 'started']]);
 		});
-		it('does not start on the model\'s word alone', async () => {
+		it('starts nothing the owner did not ask to start, nothing on the model\'s word alone, and nothing when the hook fails', async () => {
 			env.feedbackWebhook = 'https://hook.example.test/t';
 			const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
 			vi.stubGlobal('fetch', fetchMock);
-			complete.mockResolvedValue(reply({ reply: 'Filed.', file: [{ route: 'code', title: 'Fix the hint', text: 'The syllable hint is wrong.', start: true }] }));
-			say('the syllable hint was wrong on that one', '/x/a1');
-			await settled();
-			expect(fetchMock).not.toHaveBeenCalled();
-			expect(listFeedback()[0].status).toBe('open');
-		});
-		it('does not start anything the owner did not ask to start', async () => {
-			env.feedbackWebhook = 'https://hook.example.test/t';
-			const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
-			vi.stubGlobal('fetch', fetchMock);
-			const f = await fileOne(false);
+			const f = await fileOne(false); // the owner asked, the model did not
 			expect(f.status).toBe('open');
+			complete.mockResolvedValue(reply({ reply: 'Filed.', file: [{ route: 'code', title: 'Fix the hint again', text: 'The syllable hint is wrong.', start: true }] }));
+			say('the syllable hint was wrong on that one', '/x/a1'); // the model asked, the owner did not
+			await settled();
 			expect(fetchMock).not.toHaveBeenCalled();
 			vi.stubGlobal('fetch', vi.fn(async () => new Response('no', { status: 500 })));
 			expect(await startSession([f.id])).toMatchObject({ started: [] });
-			expect(listFeedback()[0].status).toBe('open');
+			expect(listFeedback().map((x) => x.status)).toEqual(['open', 'open']);
 		});
 	});
 

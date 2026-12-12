@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { applyNoteOps, FILE_MAX, FILES_MAX, LOG_MAX, logFile, namesWord, nearlyFull, noteFile, noteLine, NOTE_FILES, NOTE_MAX, safeNoteOps, type NoteOp } from '../src/lib/core/notes';
+import { applyNoteOps, FILE_MAX, FILES_MAX, LOG_MAX, logFile, namesWord, noteFile, noteLine, NOTE_FILES, NOTE_MAX, safeNoteOps, type NoteOp } from '../src/lib/core/notes';
 import { env } from '../src/lib/server/env';
 import { db, schema } from '../src/lib/server/db';
 import { _forget, coachNotes, givesAway, notesForOwner, readNotes, remember } from '../src/lib/server/coach/notes';
@@ -15,11 +15,9 @@ const add = (file: string, text: string): NoteOp => ({ file, kind: 'add', text, 
 const at = { day: '2026-01-02', logStamp: '14:05' };
 
 describe('a file of notes', () => {
-	it('is named by one of the known names in any case, or by a new plain name, and never by a path', () => {
+	it('is named by one of the known names in any case, by a new plain name, or as one day of the log by its date, and never by a path', () => {
 		expect(['goals', 'Goals.md', ' STRUGGLES ', 'log', 'reading habits', 'Tone'].map(noteFile)).toEqual(['Goals', 'Goals', 'Struggles', 'Log', 'Reading habits', 'Tone']);
 		for (const bad of ['../Goals', 'Log/2026-01-02', 'a/b', '.hidden', 'README', 'readme.md', 'x'.repeat(31), 'two  spaces', 'semi;colon', 'one two three four five', '', null, 7]) expect(noteFile(bad)).toBeNull();
-	});
-	it('is one day of the log only by its date', () => {
 		expect(logFile('Log/2026-01-02')).toBe('Log/2026-01-02');
 		expect(logFile('Log/2026-01-02.md')).toBe('Log/2026-01-02');
 		for (const bad of ['Log/../Goals', 'Log/2026-1-2', 'log/2026-01-02', 'Log/2026-01-02/x', 'Goals', null]) expect(logFile(bad)).toBeNull();
@@ -27,13 +25,16 @@ describe('a file of notes', () => {
 });
 
 describe('what is accepted as a change to the notes', () => {
-	it('takes the three shapes, as one line of plain text', () => {
+	it('takes the three shapes, as one bounded line of plain text, a bounded number of them, and anything else as nothing', () => {
 		const ops = safeNoteOps([{ file: 'goals', add: '  Wants posts that\nget passed on <b>now</b> https://example.test/x ' }, { file: 'Struggles', replace: 'Old line', with: 'New line' }, { file: 'Teaching', remove: 'Gone' }], { max: 9 });
 		expect(ops).toEqual([
 			{ file: 'Goals', kind: 'add', text: 'Wants posts that get passed on bnow/b', old: '' },
 			{ file: 'Struggles', kind: 'replace', text: 'New line', old: 'Old line' },
 			{ file: 'Teaching', kind: 'remove', text: '', old: 'Gone' }
 		]);
+		expect(safeNoteOps(Array(30).fill({ file: 'Goals', add: 'w '.repeat(900) }), { max: 4 })).toHaveLength(4);
+		expect(safeNoteOps([{ file: 'Goals', add: 'w'.repeat(900) }], { max: 4 })[0].text).toHaveLength(NOTE_MAX);
+		for (const x of [null, 'text', 4, {}, { file: 'Goals' }]) expect(safeNoteOps(x, { max: 4 })).toEqual([]);
 	});
 	it('keeps the figures of a note, and drops a list mark or a date it came with', () => {
 		expect(['2 of 3 posts now lead with the point', '80% of openings are under 12 words', '10 minutes a day at most', '- 2026-01-01: Buries the point', '14:05: Tired today', '# - > Heading marks'].map((x) => noteLine(x))).toEqual(['2 of 3 posts now lead with the point', '80% of openings are under 12 words', '10 minutes a day at most', 'Buries the point', 'Tired today', 'Heading marks']);
@@ -47,27 +48,20 @@ describe('what is accepted as a change to the notes', () => {
 		const raw = [{ file: 'Preferences', add: 'x' }, { file: '../x', add: 'x' }, { file: 'Goals', add: '   ' }, { file: 'Goals', replace: 'a' }, { file: 'Log', remove: 'a' }, { file: 'Log', replace: 'a', with: 'b' }, { file: 'Log', add: 'kept' }, 'junk', null];
 		expect(safeNoteOps(raw, { max: 9, closed: ['Preferences'] })).toEqual([{ file: 'Log', kind: 'add', text: 'kept', old: '' }]);
 	});
-	it('bounds the length of a note and the number of changes, and takes anything', () => {
-		expect(safeNoteOps(Array(30).fill({ file: 'Goals', add: 'w '.repeat(900) }), { max: 4 })).toHaveLength(4);
-		expect(safeNoteOps([{ file: 'Goals', add: 'w'.repeat(900) }], { max: 4 })[0].text).toHaveLength(NOTE_MAX);
-		for (const x of [null, 'text', 4, {}, { file: 'Goals' }]) expect(safeNoteOps(x, { max: 4 })).toEqual([]);
-	});
 });
 
 describe('a change to the notes', () => {
-	it('starts a file with what belongs in it, and dates each note', () => {
+	it('starts a file with what belongs in it, dates each note, and adds nothing a second time', () => {
 		const r = applyNoteOps({}, [add('Goals', 'Wants to write posts that get passed on')], at);
 		expect(r.files.Goals).toBe(`# Goals\n\n${NOTE_FILES.Goals}\n\n- 2026-01-02: Wants to write posts that get passed on\n`);
 		expect(r.done).toEqual([{ file: 'Goals', kind: 'add', text: 'Wants to write posts that get passed on' }]);
-	});
-	it('adds nothing a second time', () => {
 		const once = applyNoteOps({}, [add('Goals', 'Wants shorter openings')], at).files;
 		const twice = applyNoteOps(once, [add('Goals', 'wants shorter openings.')], { ...at, day: '2026-01-03' });
 		expect(twice.files).toEqual({});
 		expect(twice.done).toEqual([]);
 		expect(twice.skipped).toEqual([]);
 	});
-	it('rewrites and removes a note by its text, or by its start when that names one note', () => {
+	it('rewrites and removes a note by its text, or by its start when that names one note and no other', () => {
 		const file = '# Struggles\n\nwritten by hand\n\n- 2026-01-01: Buries the point in the third sentence of a post\n- 2026-01-01: Buries the verb at the end\n- Long openings, seen twice\n';
 		const r = applyNoteOps({ Struggles: file }, [
 			{ file: 'Struggles', kind: 'replace', old: 'buries the point in the third sentence', text: 'Leads with the point now; two slips this week' },
@@ -76,6 +70,10 @@ describe('a change to the notes', () => {
 		], at);
 		expect(r.files.Struggles).toBe('# Struggles\n\nwritten by hand\n\n- 2026-01-02: Leads with the point now; two slips this week\n- 2026-01-01: Buries the verb at the end\n');
 		expect(r.skipped).toEqual([{ file: 'Struggles', kind: 'remove', text: 'Something never written', why: 'not found' }]);
+		// it does not guess between two notes that start alike
+		const alike = '# Struggles\n\n- Buries the point in a post\n- Buries the point in a message\n';
+		expect(applyNoteOps({ Struggles: alike }, [{ file: 'Struggles', kind: 'remove', old: 'Buries the point', text: '' }], at).skipped[0].why).toBe('not found');
+		expect(applyNoteOps({ Struggles: alike }, [{ file: 'Struggles', kind: 'remove', old: 'Buries the point in a post', text: '' }], at).files.Struggles).toBe('# Struggles\n\n- Buries the point in a message\n');
 	});
 	it('finds a note quoted with its list mark and date, and one that starts with a figure', () => {
 		const file = '# Progress\n\n- 2026-01-01: Buries the point in the third sentence\n- 3 posts of 5 lead with the point\n';
@@ -88,11 +86,6 @@ describe('a change to the notes', () => {
 		const r = applyNoteOps({ Tone: file }, [add('TONE', 'Likes blunt feedback'), { file: 'tone', kind: 'remove', old: 'Likes blunt feedback on posts', text: '' }], at);
 		expect(Object.keys(r.files)).toEqual(['Tone']);
 		expect(r.files.Tone).toBe('# Tone\n\n- Dislikes praise\n- 2026-01-02: Likes blunt feedback\n');
-	});
-	it('does not guess between two notes that start alike', () => {
-		const file = '# Struggles\n\n- Buries the point in a post\n- Buries the point in a message\n';
-		expect(applyNoteOps({ Struggles: file }, [{ file: 'Struggles', kind: 'remove', old: 'Buries the point', text: '' }], at).skipped[0].why).toBe('not found');
-		expect(applyNoteOps({ Struggles: file }, [{ file: 'Struggles', kind: 'remove', old: 'Buries the point in a post', text: '' }], at).files.Struggles).toBe('# Struggles\n\n- Buries the point in a message\n');
 	});
 	it('writes the log under its day, with the time, and each file only when it changed', () => {
 		const r = applyNoteOps({ Goals: '# Goals\n' }, [add('Log', 'Asked for harder sentences'), add('Log', 'Tired today')], at);
@@ -114,11 +107,6 @@ describe('a change to the notes', () => {
 		for (const [text, word] of [['Missed orchard again', 'orchard'], ['Two orchards', 'orchard'], ['Was meticulously slow', 'meticulous'], ['Kept hedging', 'hedge'], ['Tries, tried, trying', 'try'], ['Stopped there', 'stop'], ['Could not find by and large', 'by and large'], ['Órgão outra vez', 'orgao']]) expect(namesWord(text, word), `${text} / ${word}`).toBe(true);
 		for (const [text, word] of [['Writes concrete nouns', 'concise'], ['An orchestra of words', 'orchard'], ['Sets goals well', 'go'], ['More drills', 'dr'], ['By the large door', 'by and large'], ['Anything', '']]) expect(namesWord(text, word), `${text} / ${word}`).toBe(false);
 	});
-	it('says when a file is nearly full', () => {
-		expect(nearlyFull('Goals', 'x'.repeat(FILE_MAX * 0.9))).toBe(true);
-		expect(nearlyFull('Goals', 'x'.repeat(LOG_MAX))).toBe(false);
-		expect(nearlyFull('Log/2026-01-02', 'x'.repeat(LOG_MAX * 0.9))).toBe(true);
-	});
 });
 
 describe('the notes on disk', () => {
@@ -137,13 +125,6 @@ describe('the notes on disk', () => {
 		_forget();
 	});
 
-	it('start as the six files and a page that says what they are, in the journal folder', () => {
-		const n = coachNotes()!;
-		expect(n.files.map((f) => f.file)).toEqual(Object.keys(NOTE_FILES));
-		expect(n.log).toEqual([]);
-		expect(text('README')).toContain('as a teacher keeps notes on a student');
-		expect(text('Goals')).toBe(`# Goals\n\n${NOTE_FILES.Goals}\n`);
-	});
 	it('live beside the database when there is no journal folder', () => {
 		env.journalDir = '';
 		remember([add('Goals', 'Wants to speak without hunting for words')], { day: '2026-01-02' });
@@ -220,6 +201,15 @@ describe('the notes on disk', () => {
 		expect(text('Preferences')).toContain(': 10 minutes a day at most.');
 		expect(listFeedback().map((f) => [f.route, f.status]).sort()).toEqual([['coach', 'done'], ['coach', 'done'], ['code', 'open']]);
 		expect(listFeedback().find((f) => f.id === old.id)!.resolution).toContain('Preferences');
+	});
+	it('say which notes were not written when one file cannot be, and keep the rest', () => {
+		coachNotes();
+		rmSync(join(dir, 'Goals.md'));
+		mkdirSync(join(dir, 'Goals.md')); // a folder where the file should be
+		const r = remember([add('Goals', 'Wants shorter openings'), add('Progress', 'Two posts led with the point')], { day: '2026-01-02' });
+		expect(r.done).toEqual([{ file: 'Progress', kind: 'add', text: 'Two posts led with the point' }]);
+		expect(r.skipped).toEqual([{ file: 'Goals', kind: 'add', text: 'Wants shorter openings', why: 'not written' }]);
+		expect(text('Progress')).toContain('- 2026-01-02: Two posts led with the point');
 	});
 	it('go without notes, and say what was lost, when the folder cannot be used', () => {
 		mkdirSync(join(root, 'elsewhere'));

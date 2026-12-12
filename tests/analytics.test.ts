@@ -19,13 +19,9 @@ afterEach(() => {
 	env.timezone = zone;
 });
 
-it('keeps every calendar day in a trend across a clock change', () => {
+it('keeps every calendar day in a trend, and a streak, across a clock change', () => {
 	attempt('a', '2026-03-29T12:00:00Z');
 	expect(skillTrends(3).WR.map((d) => d.date)).toEqual(['2026-03-28', '2026-03-29', '2026-03-30']);
-});
-
-it('keeps a streak across a clock change', () => {
-	attempt('a', '2026-03-29T12:00:00Z');
 	attempt('b', '2026-03-29T23:15:00Z');
 	expect(streak()).toBe(2);
 });
