@@ -203,8 +203,8 @@ export function writtenBaseline(): Baseline {
 const COACH = 'Whetstone/Coach';
 const COACH_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The folder of the coach's notes, checked like every other path in the journal folder. */
-export const coachNotesDir = () => abs(`${COACH}/Notes`);
+/** The coach's own folder, where its sessions start and its notes live, checked like every other path in the journal folder. */
+export const coachDir = () => abs(COACH);
 
 export function readCoach(date: string): string | null {
 	if (!COACH_DATE.test(date)) error(400, 'Bad date');

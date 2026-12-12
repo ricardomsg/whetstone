@@ -1,84 +1,77 @@
-// The coach's notes on disk: a folder of Markdown files that the nightly review and the chat both read and add to.
-// It sits in the journal folder when there is one, so the notes stay with the texts they are about, and beside the
-// database otherwise. Nothing of it is kept in the database.
+// The coach's folder on disk: its instructions (AGENTS.md) and the notes it keeps, as Markdown files. Every coach
+// session starts in this folder, is handed the notes, and writes to them itself. It sits in the journal folder when
+// there is one, so the notes stay with the texts they are about, and beside the database otherwise. Nothing of it is
+// kept in the database.
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { env } from '../env';
 import { sqlite } from '../db';
 import { localDate } from '../dates';
 import { openFeedback, setStatus } from '../feedback';
-import { coachNotesDir, journalAvailable, writeAtomic } from '../journal/store';
+import { coachDir, journalAvailable, writeAtomic } from '../journal/store';
 import { PAUSED } from '$lib/content/paused';
 import { sharesRun } from '$lib/core/coach';
-import { applyNoteOps, FILE_MAX, LOG, LOG_MAX, NOTE_FILES, logFile, namesWord, nearlyFull, noteFile, noteLine, type NoteChange, type NoteOp, type NoteSkip } from '$lib/core/notes';
+import { FILE_MAX, LOG, LOG_MAX, NOTE_FILES, logFile, namesWord, nearlyFull, noteFile, noteLine } from '$lib/core/notes';
+import { AGENTS_MD, NOTES_README } from './brief';
 
-const README = `# The coach's notes
-
-Whetstone's coach keeps these files about you, as a teacher keeps notes on a student: who you are as a learner, what you want, what you asked for, how you are doing, what keeps going wrong and what it has tried. It reads them before every review and every answer in the chat, and adds to them afterwards.
-
-- Each note is one line, with the date it was written. \`Log/\` holds one file a day.
-- The files are yours. Change or delete anything: the coach works from what is here. It adds to a file only while the file is under 6,000 characters, and to a day of the log under 3,000, so that everything fits in what it reads.
-- \`Preferences.md\` holds only what you told it yourself. The nightly review never writes there.
-- To have something remembered or forgotten, tell the coach in the chat.
-`;
-
-const LOGS_SENT = 5; // days of the log the coach is given without asking
+export const NOTES = 'Notes';
+const LOGS_SENT = 5; // days of the log a session is handed without asking
 
 /**
- * The folder, made if missing. Throws when it cannot be used, and the callers go on without notes. A journal folder
- * that is set but not there (a mount that is late) is such a case: notes written beside the database meanwhile would
- * be lost to the coach as soon as the folder came back.
+ * The coach's folder, made if missing. Throws when it cannot be used, and the callers go on without it. A journal
+ * folder that is set but not there (a mount that is late) is such a case: notes written beside the database meanwhile
+ * would be lost to the coach as soon as the folder came back.
  */
-function root(): string {
+function folder(): string {
 	if (env.journalDir && !journalAvailable()) throw new Error('The journal folder is not there');
-	const dir = env.journalDir ? coachNotesDir() : join(env.dataDir, 'coach-notes');
-	mkdirSync(join(dir, LOG), { recursive: true });
-	// neither the folder nor its log may be a link to somewhere else
-	for (const d of [dir, join(dir, LOG)]) if (lstatSync(d).isSymbolicLink()) throw new Error('The notes folder is a link');
-	if (env.journalDir) {
-		const base = realpathSync(env.journalDir);
-		if (!realpathSync(dir).startsWith(base + sep)) throw new Error('The notes folder is outside the journal folder');
+	const dir = env.journalDir ? coachDir() : join(env.dataDir, 'coach');
+	// neither the folder, its notes nor its log may be a link to somewhere else: each is looked at before anything is made in it
+	for (const d of [dir, join(dir, NOTES), join(dir, NOTES, LOG)]) {
+		mkdirSync(d, { recursive: true });
+		if (lstatSync(d).isSymbolicLink()) throw new Error("The coach's folder is a link");
 	}
+	if (env.journalDir && !realpathSync(dir).startsWith(realpathSync(env.journalDir) + sep)) throw new Error("The coach's folder is outside the journal folder");
 	return dir;
 }
 
-/** A file by its checked name ("Goals", "Log/2026-01-02"): the names come from noteFile() and logFile(), never from a path. */
-const pathOf = (dir: string, name: string) => join(dir, `${name}.md`);
 const isFile = (p: string) => existsSync(p) && lstatSync(p).isFile();
 
-function read(dir: string, name: string): string | null {
-	const p = pathOf(dir, name);
-	return isFile(p) ? readFileSync(p, 'utf8') : null;
-}
-
-function write(dir: string, name: string, text: string) {
-	const p = pathOf(dir, name);
+function write(p: string, text: string) {
 	if (existsSync(p) && !lstatSync(p).isFile()) throw new Error('Not a file');
 	renameSync(writeAtomic(p, text), p);
 }
 
-/** The files a fresh set of notes starts with. One that was deleted comes back empty the next time notes are read. */
-function seeded(): string {
-	const dir = root();
-	if (!existsSync(join(dir, 'README.md'))) write(dir, 'README', README);
-	for (const [name, what] of Object.entries(NOTE_FILES)) if (!existsSync(pathOf(dir, name))) write(dir, name, `# ${name}\n\n${what}\n`);
-	adopt(dir);
-	return dir;
+/** A file of notes by its checked name ("Goals", "Log/2026-01-02"): the names come from noteFile() and logFile(), never from a path. */
+const pathOf = (notes: string, name: string) => join(notes, `${name}.md`);
+const read = (notes: string, name: string): string | null => (isFile(pathOf(notes, name)) ? readFileSync(pathOf(notes, name), 'utf8') : null);
+
+/**
+ * The coach's folder with what it starts with: its instructions, and the files of notes. A file that was deleted comes
+ * back the next time: the instructions as the app ships them, a file of notes empty.
+ */
+export function coachFolder(): { dir: string; notes: string } {
+	const dir = folder();
+	const notes = join(dir, NOTES);
+	if (!existsSync(join(dir, 'AGENTS.md'))) write(join(dir, 'AGENTS.md'), AGENTS_MD);
+	if (!existsSync(join(notes, 'README.md'))) write(join(notes, 'README.md'), NOTES_README);
+	for (const [name, what] of Object.entries(NOTE_FILES)) if (!existsSync(pathOf(notes, name))) write(pathOf(notes, name), `# ${name}\n\n${what}\n`);
+	adopt(notes);
+	return { dir, notes };
 }
 
-const listed = (dir: string, sub = '') =>
-	readdirSync(join(dir, sub), { withFileTypes: true })
+const listed = (dir: string) =>
+	readdirSync(dir, { withFileTypes: true })
 		.filter((e) => e.isFile() && e.name.endsWith('.md'))
 		.map((e) => e.name.slice(0, -3));
 
 /** The files of notes, the starting ones first, then any the coach or the owner added. */
-function names(dir: string): string[] {
-	const all = listed(dir).filter((n) => noteFile(n) === n && n !== LOG);
+export function noteNames(notes: string): string[] {
+	const all = listed(notes).filter((n) => noteFile(n) === n && n !== LOG);
 	const first = Object.keys(NOTE_FILES).filter((n) => all.includes(n));
 	return [...first, ...all.filter((n) => !first.includes(n)).sort()];
 }
 
-const logDays = (dir: string): string[] => listed(dir, LOG).filter((n) => logFile(`${LOG}/${n}`)).sort().reverse();
+const logDays = (notes: string): string[] => listed(join(notes, LOG)).filter((n) => logFile(`${LOG}/${n}`)).sort().reverse();
 
 export interface Notes {
 	files: { file: string; notes: string; nearlyFull?: true }[];
@@ -86,17 +79,17 @@ export interface Notes {
 	olderLogDays: number;
 }
 
-/** Everything the coach is handed of its notes: every file, and the log of the last days. Null when there is no folder to keep them in. */
+/** Everything a session is handed of the notes: every file, and the log of the last days. Null when there is no folder to keep them in. */
 export function coachNotes(): Notes | null {
 	try {
-		const dir = seeded();
-		const days = logDays(dir);
+		const { notes } = coachFolder();
+		const days = logDays(notes);
 		return {
-			files: names(dir).map((file) => {
-				const notes = read(dir, file) ?? '';
-				return { file, notes: notes.slice(0, FILE_MAX + 2000), ...(nearlyFull(file, notes) ? { nearlyFull: true as const } : {}) };
+			files: noteNames(notes).map((file) => {
+				const text = read(notes, file) ?? '';
+				return { file, notes: text.slice(0, FILE_MAX + 2000), ...(nearlyFull(file, text) ? { nearlyFull: true as const } : {}) };
 			}),
-			log: days.slice(0, LOGS_SENT).reverse().map((day) => ({ day, notes: (read(dir, `${LOG}/${day}`) ?? '').slice(0, LOG_MAX + 1000) })),
+			log: days.slice(0, LOGS_SENT).reverse().map((day) => ({ day, notes: (read(notes, `${LOG}/${day}`) ?? '').slice(0, LOG_MAX + 1000) })),
 			olderLogDays: Math.max(0, days.length - LOGS_SENT)
 		};
 	} catch (e) {
@@ -105,27 +98,15 @@ export function coachNotes(): Notes | null {
 	}
 }
 
-/** One file, or one day of the log, by name; with no name, what there is to ask for. */
-export function readNotes(name: string | null): unknown {
+/** The notes as pages for the owner: each file as it stands, and the instructions the coach works by. */
+export function notesForOwner(): { where: string; instructions: string; files: { file: string; text: string }[]; log: { day: string; text: string }[] } | null {
 	try {
-		const dir = seeded();
-		if (!name) return { files: names(dir), logDays: logDays(dir).slice(0, 120) };
-		const ok = logFile(name) ?? noteFile(name);
-		const text = ok && ok !== LOG ? (read(dir, ok)?.slice(0, 20_000) ?? null) : null;
-		return text == null ? { note: 'There is no such file of notes.', files: names(dir), logDays: logDays(dir).slice(0, 30) } : { file: ok, notes: text };
-	} catch {
-		return 'The notes cannot be read.';
-	}
-}
-
-/** The notes as pages for the owner: each file as it stands. */
-export function notesForOwner(): { where: string; files: { file: string; text: string }[]; log: { day: string; text: string }[] } | null {
-	try {
-		const dir = seeded();
+		const { dir, notes } = coachFolder();
 		return {
-			where: env.journalDir ? 'Whetstone/Coach/Notes in your journal folder' : 'coach-notes beside the database',
-			files: names(dir).map((file) => ({ file, text: (read(dir, file) ?? '').slice(0, 40_000) })),
-			log: logDays(dir).slice(0, 30).map((day) => ({ day, text: (read(dir, `${LOG}/${day}`) ?? '').slice(0, 20_000) }))
+			where: env.journalDir ? 'Whetstone/Coach in your journal folder' : 'the folder coach beside the database',
+			instructions: (isFile(join(dir, 'AGENTS.md')) ? readFileSync(join(dir, 'AGENTS.md'), 'utf8') : '').slice(0, 40_000),
+			files: noteNames(notes).map((file) => ({ file, text: (read(notes, file) ?? '').slice(0, 40_000) })),
+			log: logDays(notes).slice(0, 30).map((day) => ({ day, text: (read(notes, `${LOG}/${day}`) ?? '').slice(0, 20_000) }))
 		};
 	} catch {
 		return null;
@@ -154,53 +135,19 @@ export function givesAway(o: { also?: string[]; hidden?: string[] } = {}): (text
 	return (text) => list.some((w) => namesWord(text, w)) || (hidden.length > 0 && sharesRun([text], hidden, 4));
 }
 
-const clock = (ms: number) => new Intl.DateTimeFormat('en-GB', { timeZone: env.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
-
-/**
- * Write changes into the notes. "day" dates the notes and names the log file they go to; "logStamp" marks a log line
- * (a time of day from the chat, "night" from the review). Returns what was written and what was refused, and never throws.
- */
-export function remember(ops: NoteOp[], o: { day?: string; logStamp?: string; also?: string[]; hidden?: string[] } = {}): { done: NoteChange[]; skipped: NoteSkip[] } {
-	if (!ops.length) return { done: [], skipped: [] };
-	const lost = (c: NoteChange): NoteSkip => ({ ...c, why: 'not written' });
-	try {
-		const dir = seeded();
-		const day = o.day ?? localDate();
-		const before: Record<string, string> = {};
-		for (const n of names(dir)) before[n] = read(dir, n) ?? '';
-		const log = read(dir, `${LOG}/${day}`);
-		if (log != null) before[`${LOG}/${day}`] = log;
-		const r = applyNoteOps(before, ops, { day, logStamp: o.logStamp ?? clock(Date.now()), gives: givesAway(o) });
-		const failed = new Set<string>();
-		for (const [name, text] of Object.entries(r.files)) {
-			try {
-				write(dir, name, text);
-			} catch (e) {
-				console.error('a file of coach notes could not be written', e);
-				failed.add(name);
-			}
-		}
-		return { done: r.done.filter((d) => !failed.has(d.file)), skipped: [...r.skipped, ...r.done.filter((d) => failed.has(d.file)).map(lost)] };
-	} catch (e) {
-		console.error('coach notes could not be written', e);
-		return { done: [], skipped: ops.map((op) => lost({ file: op.file, kind: op.kind, text: op.text || op.old })) };
-	}
-}
-
 /**
  * Standing notes filed for the coach before it kept notes of its own become lines under Preferences, once.
  * They are the owner's own wishes, so they are taken as they stand.
  */
 let adopted = false;
-function adopt(dir: string) {
+function adopt(notes: string) {
 	if (adopted) return;
 	adopted = true;
 	for (const f of openFeedback('coach').reverse()) {
 		const text = noteLine(f.body, 600); // as much of it as the coach was sent each night
-		const before = { Preferences: read(dir, 'Preferences') ?? '' };
-		const r = applyNoteOps(before, [{ file: 'Preferences', kind: 'add', text, old: '' }], { day: new Date(f.createdAt).toISOString().slice(0, 10), logStamp: '' });
-		if (r.skipped.length || !text) continue; // no room: it stays where it was, and is tried again when the app next starts
-		if (r.files.Preferences) write(dir, 'Preferences', r.files.Preferences);
+		const after = `${(read(notes, 'Preferences') ?? '').trimEnd()}\n- ${new Date(f.createdAt).toISOString().slice(0, 10)}: ${text}\n`;
+		if (!text || after.length > FILE_MAX) continue; // no room: it stays where it was, and is tried again when the app next starts
+		write(pathOf(notes, 'Preferences'), after);
 		setStatus(f.id, 'done', "Now in the coach's notes, under Preferences.");
 	}
 }
@@ -208,7 +155,7 @@ function adopt(dir: string) {
 /** Move any standing note from before into the notes now, so that a page listing feedback shows what is true. Never throws. */
 export function adoptStanding() {
 	try {
-		seeded();
+		coachFolder();
 	} catch {
 		// no folder to move them to: they stay where they are
 	}

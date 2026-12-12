@@ -7,6 +7,10 @@ services:
       WS_JOURNAL_DIR: /journal
     volumes:
       - "${HOME}/.claude/projects:/claude-projects:ro"
+      # The journal folder. The coach is an agent that can open any file under /journal, and write only its own
+      # notes in Whetstone/Coach/Notes. To let it read more of a vault (pages about your goals, say), mount the
+      # vault read-only at /journal first and the three folders below over it.
+      # - "/path/to/journal:/journal:ro"
       - "/path/to/journal/Journal:/journal/Journal"
       - "/path/to/journal/Journal/Voice Journals:/journal/Journal/Voice Journals:ro"
       - "/path/to/journal/Whetstone:/journal/Whetstone"

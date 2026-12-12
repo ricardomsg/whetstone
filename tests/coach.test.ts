@@ -1,12 +1,14 @@
 // Every text here is invented.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { basis, copiedShare, fiveOClock, isCopy, isQuoteFrom, lastDay, oneLine, plain, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, stepsBlock, withoutSteps } from '../src/lib/core/coach';
 import { sentenceUsesWord } from '../src/lib/core/text';
+import { agent, play, reset, sent } from './fake-agent';
 
+vi.mock('@anthropic-ai/claude-agent-sdk', () => import('./fake-agent'));
 const complete = vi.hoisted(() => vi.fn());
 vi.mock('../src/lib/server/llm/provider', async (orig) => ({ ...(await orig<object>()), complete }));
 
@@ -21,19 +23,22 @@ import { coachCards, dueCount, ensureCard, heldCount, releaseHeld } from '../src
 import { overrideScore } from '../src/lib/server/analytics';
 import * as E1 from '../src/lib/server/exercises/e1';
 import { fileFeedback } from '../src/lib/server/feedback';
-import { _forget, remember } from '../src/lib/server/coach/notes';
+import { coachFolder } from '../src/lib/server/coach/notes';
 
 const root = mkdtempSync(join(tmpdir(), 'ws-coach-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 const DAY = '2026-01-02';
 const FOR = '2026-01-03';
 const file = (d: string) => join(root, 'journal/Whetstone/Coach', `${d}.md`);
+const note = (name: string) => readFileSync(join(root, 'journal/Whetstone/Coach/Notes', `${name}.md`), 'utf8');
 
 beforeEach(() => {
 	rmSync(root, { recursive: true, force: true });
 	for (const d of ['journal/Journal', 'journal/Whetstone', 'words']) mkdirSync(join(root, d), { recursive: true });
 	env.journalDir = join(root, 'journal');
 	env.ownWordsDir = join(root, 'words');
+	Object.assign(env, { provider: 'anthropic', anthropicKey: 'k' });
+	reset();
 	complete.mockReset();
 	for (const t of [schema.attempt, schema.dailySession, schema.judgeEval, schema.llmUsage, schema.reviewLog, schema.card, schema.item]) db.delete(t).run();
 	db.insert(schema.item)
@@ -42,6 +47,11 @@ beforeEach(() => {
 });
 
 const words = (items: object[], dropped = {}) => writeFileSync(join(root, 'words', `${DAY}.box.json`), JSON.stringify({ day: DAY, items, dropped }));
+const SUBMIT = 'mcp__whetstone__submit_review';
+/** What the nightly session does: it submits this review, and then writes these notes. */
+const review = (o: object, ...then: { tool: string; input: Record<string, unknown> }[]) => play([{ tool: SUBMIT, input: o as Record<string, unknown> }, ...then]);
+const write = (file: string, content: string) => ({ tool: 'Write', input: { file_path: `Notes/${file}.md`, content } });
+/** What a model answers when an exercise is graded. */
 const reply = (o: object) => complete.mockResolvedValue({ text: JSON.stringify(o), provider: 'p', model: 'm', tokensIn: 1, tokensOut: 1, costUsd: 0, promptHash: 'h' });
 
 describe('what is accepted from the model', () => {
@@ -122,132 +132,123 @@ describe('a run', () => {
 		focus: [{ title: 'Vague nouns', from: 'journal', why: 'Name it.', quote: 'the boat thing was bad', better: 'the mooring failed' }, { title: 'Other', from: 'journal', why: 'x', quote: 'words never written here', better: 'y' }],
 		plan: [{ exercise: 'A1', lang: 'en', count: 2, reason: 'Because of the boat sentence.', items: ['w2', 'w3', 'nope'] }]
 	};
-	it('writes the review, drops invented quotes, and keeps neither words nor reply in the database', async () => {
+	it('writes the review, drops invented quotes, and keeps neither the words, the review nor the notes in the database', async () => {
 		words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }], { 'too short': 2 });
-		reply(ok);
-		expect(await runCoach(DAY)).toMatchObject({ status: 'written', forDate: FOR, steps: 1 });
+		review(ok, write(`Log/${DAY}`, `# ${DAY}\n\n- night: NOTETEXT set two drills on concrete nouns\n`));
+		expect(await runCoach(DAY)).toMatchObject({ status: 'written', forDate: FOR, steps: 1, notes: 1 });
 		const md = readFileSync(file(FOR), 'utf8');
 		expect(md).toContain('the boat thing was bad');
 		expect(md).not.toContain('never written');
 		expect(md).toContain('2 messages were left out');
+		expect(note(`Log/${DAY}`)).toContain('NOTETEXT');
 		const dump = (sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((t) => JSON.stringify(sqlite.prepare(`SELECT * FROM "${t.name}"`).all())).join('');
-		for (const s of ['boat', 'vague', 'Vague', 'mooring']) expect(dump).not.toContain(s);
-		expect(dump).toContain('coach-daily');
+		for (const s of ['boat', 'vague', 'Vague', 'mooring', 'NOTETEXT', 'concrete nouns']) expect(dump).not.toContain(s);
+		expect(db.select().from(schema.llmUsage).all().map((u) => u.feature)).toEqual(['coach-daily']);
 	});
 	it('can review the day so far for the same day, without blocking the nightly review', async () => {
 		words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }, { source: 'late', text: 'an older boat sentence' }]);
-		reply(ok);
+		review(ok);
 		expect(await runCoach(DAY, false, DAY)).toMatchObject({ status: 'written', forDate: DAY });
 		expect(readFileSync(file(DAY), 'utf8')).toContain(`1 journal entries from ${DAY}, so far`);
 		expect((await runCoach(DAY)).status).toBe('written');
 		expect(existsSync(file(FOR))).toBe(true);
 	});
-	it('sends nothing when there is nothing, leaves no file when the model fails, and does not run twice for a day', async () => {
+	it('is off without a key, starts no session when there is nothing, leaves no file when the session fails, and does not run twice for a day', async () => {
+		env.anthropicKey = '';
+		expect((await runCoach(DAY)).status).toBe('off');
+		env.anthropicKey = 'k';
 		expect((await runCoach(DAY)).status).toBe('waiting');
 		words([]);
 		expect((await runCoach(DAY)).status).toBe('nothing');
-		expect(complete).not.toHaveBeenCalled();
+		expect(agent.calls).toEqual([]);
 		words([{ source: 'journal', text: 'the boat thing was bad today' }]);
-		complete.mockRejectedValue(new Error('down'));
+		agent.fail = 'throws';
 		expect((await runCoach(DAY)).status).toBe('failed');
 		expect(existsSync(file(FOR))).toBe(false);
-		complete.mockReset();
-		reply(ok);
+		review(ok);
 		await runCoach(DAY);
 		expect((await runCoach(DAY)).status).toBe('exists');
-		expect(complete).toHaveBeenCalledTimes(1);
+		expect(agent.calls).toHaveLength(2);
 	});
 	describe('its notes', () => {
-		const note = (name: string) => readFileSync(join(root, 'journal/Whetstone/Coach/Notes', `${name}.md`), 'utf8');
-		const notes = [
-			{ file: 'Progress', add: 'Leads with the point in two posts of three' },
-			{ file: 'Struggles', replace: 'Vague nouns in the journal', with: 'Vague nouns, now only in spoken text' },
-			{ file: 'Log', add: 'Set two drills on concrete nouns' },
-			{ file: 'Preferences', add: 'Wants longer sessions' },
-			{ file: 'Goals', add: 'Wants to write a book' },
-			{ file: 'Teaching', add: 'Lantern and harbour came easily' },
-			{ file: 'Owner wishes', add: 'Wants no more drills' }
-		];
 		beforeEach(() => {
 			db.delete(schema.feedback).run();
-			_forget();
+			words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
 		});
-		it('are read before the review, with what the owner asked in the chat, and nothing filed for the app', async () => {
-			remember([{ file: 'Preferences', kind: 'add', text: 'Choose words from everyday speech', old: '' }], { day: '2026-01-01' });
+		it('are handed to the session with the day, and nothing filed for the app is', async () => {
+			writeFileSync(join(coachFolder().notes, 'Preferences.md'), '# Preferences\n\n- 2026-01-01: Choose words from everyday speech\n');
 			fileFeedback({ route: 'code', title: 'A bug', body: 'APPBUG the button is broken' });
-			words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
-			reply(ok);
+			review(ok);
 			await runCoach(DAY);
-			const sent = JSON.parse(complete.mock.calls[0][0].messages.at(-1).content);
-			expect(sent.notes.files.find((f: any) => f.file === 'Preferences').notes).toContain('- 2026-01-01: Choose words from everyday speech');
-			expect(sent.ownerNotes).toBeUndefined();
-			expect(JSON.stringify(sent)).not.toContain('APPBUG');
-			expect(complete.mock.calls[0][0].messages[0].content).toContain('About your notes');
+			expect(sent().notes.files.find((f: any) => f.file === 'Preferences').notes).toContain('- 2026-01-01: Choose words from everyday speech');
+			expect(agent.calls[0].prompt).not.toContain('APPBUG');
 		});
-		it('are brought up to date after the review, under the day it read, never with a wish, an aim or a new file from the night nor a word the plan or a card will ask for, and stay out of the database', async () => {
-			remember([{ file: 'Struggles', kind: 'add', text: 'Vague nouns in the journal', old: '' }], { day: '2026-01-01' });
-			words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
-			reply({ ...ok, notes });
-			expect(await runCoach(DAY)).toMatchObject({ status: 'written', notes: 3, notesRefused: ['gives something away'] });
-			expect(note('Progress')).toMatch(/- 2026-01-02: Leads with the point in two posts of three\n$/);
-			expect(note('Struggles')).toMatch(/- 2026-01-02: Vague nouns, now only in spoken text\n$/);
-			expect(note('Struggles')).not.toContain('in the journal');
-			expect(note(`Log/${DAY}`)).toBe(`# ${DAY}\n\n- night: Set two drills on concrete nouns\n`);
-			for (const t of [schema.judgeEval, schema.llmUsage, schema.item, schema.dailySession]) expect(JSON.stringify(db.select().from(t).all())).not.toMatch(/Leads with the point|concrete nouns/);
-			expect(note('Preferences')).not.toContain('longer sessions');
-			expect(note('Goals')).not.toContain('book');
+		it('are written by the session after the review and not before, under the day it read, and never with a wish, an aim or a new file from the night, nor with a word the plan or a card will ask for', async () => {
+			writeFileSync(join(coachFolder().notes, 'Struggles.md'), '# Struggles\n\n- 2026-01-01: Vague nouns in the journal\n');
+			ensureCard('w1', []);
+			const log = `# ${DAY}\n\n- night: Set two drills on concrete nouns\n`;
+			play([
+				write('Progress', '# Progress\n\n- 2026-01-02: Written before the review\n'),
+				{ tool: SUBMIT, input: ok },
+				write('Progress', '# Progress\n\n- 2026-01-02: Leads with the point in two posts of three\n'),
+				{ tool: 'Edit', input: { file_path: 'Notes/Struggles.md', old_string: 'Vague nouns in the journal', new_string: 'Vague nouns, now only in spoken text' } },
+				write(`Log/${DAY}`, log),
+				write(`Log/${FOR}`, log),
+				write('Preferences', '# Preferences\n\n- 2026-01-02: Wants longer sessions\n'),
+				write('Goals', '# Goals\n\n- 2026-01-02: Wants to write a book\n'),
+				write('Owner wishes', '- 2026-01-02: Wants no more drills\n'),
+				write('Teaching', '# Teaching\n\n- 2026-01-02: Lanterns came easily\n'), // w2 is in the plan it wrote that night
+				write('Student', '# Student\n\n- 2026-01-02: Slow on harbour\n') // w1 has a card
+			]);
+			expect(await runCoach(DAY)).toMatchObject({ status: 'written', notes: 3 });
+			expect(agent.calls[0].results.map((r) => !!r.refused)).toEqual([true, false, false, false, false, true, true, true, true, true, true]);
+			expect(note('Progress')).toBe('# Progress\n\n- 2026-01-02: Leads with the point in two posts of three\n');
+			expect(note('Struggles')).toBe('# Struggles\n\n- 2026-01-01: Vague nouns, now only in spoken text\n');
+			expect(note(`Log/${DAY}`)).toBe(log);
+			expect(readdirSync(join(root, 'journal/Whetstone/Coach/Notes/Log'))).toEqual([`${DAY}.md`]);
+			expect(note('Preferences') + note('Goals') + note('Teaching') + note('Student')).not.toMatch(/longer sessions|book|antern|arbour/);
 			expect(existsSync(join(root, 'journal/Whetstone/Coach/Notes/Owner wishes.md'))).toBe(false);
-			// w2 is in the plan it wrote that night
-			expect(note('Teaching')).not.toMatch(/antern|arbour/);
 		});
-		it('are not written twice when the same day is reviewed again, nor at all when the review fails', async () => {
-			words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
-			reply({ ...ok, notes });
-			await runCoach(DAY);
-			await runCoach(DAY, true);
-			expect(note('Progress').match(/Leads with the point/g)).toHaveLength(1);
-			expect(note(`Log/${DAY}`).match(/Set two drills/g)).toHaveLength(1);
-			complete.mockReset();
-			complete.mockResolvedValue({ text: 'not json', provider: 'p', model: 'm', tokensIn: 1, tokensOut: 1, costUsd: 0, promptHash: 'h' });
-			const before = note('Progress');
-			writeFileSync(join(root, 'journal/Whetstone/Coach/Notes/Progress.md'), before.replace('Leads with the point in two posts of three', 'Edited by hand'));
-			expect((await runCoach(DAY, true)).status).toBe('failed');
-			expect(note('Progress')).not.toContain('Leads with the point');
+		it('are left as they were when the review is refused', async () => {
+			const before = readFileSync(join(coachFolder().notes, 'Progress.md'), 'utf8');
+			play([{ tool: SUBMIT, input: { focus: ok.focus, plan: ok.plan } }, write('Progress', '# Progress\n\n- 2026-01-02: Leads with the point in two posts of three\n')]);
+			expect((await runCoach(DAY)).status).toBe('failed');
+			expect(agent.calls[0].results.map((r) => !!r.refused)).toEqual([false, true]);
+			expect(note('Progress')).toBe(before);
+			expect(existsSync(file(FOR))).toBe(false);
 		});
 	});
 	it('sends only known sources of the right day', async () => {
 		words([{ source: 'journal', text: 'the boat thing was bad today' }, { source: 'log', text: 'LOGTEXT' }]);
 		writeFileSync(join(root, 'words', `${DAY}.other.json`), JSON.stringify({ day: '2026-01-01', items: [{ source: 'journal', text: 'OTHERDAY' }] }));
-		reply(ok);
+		review(ok);
 		await runCoach(DAY);
-		const sent = JSON.stringify(complete.mock.calls);
-		expect(sent).toContain('boat thing');
-		expect(sent).not.toMatch(/LOGTEXT|OTHERDAY/);
+		expect(agent.calls[0].prompt).toContain('boat thing');
+		expect(agent.calls[0].prompt).not.toMatch(/LOGTEXT|OTHERDAY/);
 	});
 	it('survives nulls, a broken file and a conflict copy, and sends the same entry once', async () => {
 		words([{ source: 'journal', text: 'the boat thing was bad today' }]);
 		writeFileSync(join(root, 'words', `${DAY}.two.json`), JSON.stringify({ day: DAY, items: [null, { source: 'journal', text: 'The boat thing was  bad today' }] }));
 		writeFileSync(join(root, 'words', `${DAY}.three.json`), '{"day":');
 		writeFileSync(join(root, 'words', `${DAY}.box.sync-conflict-1.json`), JSON.stringify({ day: DAY, items: [{ source: 'journal', text: 'CONFLICT' }] }));
-		reply({ summary: 'Fine.', focus: [null, { title: 'T', why: null, quote: null }], words: null, plan: [{ exercise: 'A1', lang: 'en', count: 'two', items: null }, null] });
+		review({ summary: 'Fine.', focus: [null, { title: 'T', why: null, quote: null }], words: null, plan: [{ exercise: 'A1', lang: 'en', count: 'two', items: null }, null] });
 		expect(await runCoach(DAY)).toMatchObject({ status: 'written', steps: 1 });
-		const sent = JSON.stringify(complete.mock.calls);
-		expect(sent.match(/boat thing/gi)).toHaveLength(1);
-		expect(sent).not.toContain('CONFLICT');
+		expect(agent.calls[0].prompt.match(/boat thing/gi)).toHaveLength(1);
+		expect(agent.calls[0].prompt).not.toContain('CONFLICT');
 		expect(readFileSync(file(FOR), 'utf8')).toContain('1 collected files could not be read');
 	});
 	it('drops a chosen word the review gives away', async () => {
 		words([{ source: 'journal', text: 'the boat thing was bad today' }]);
-		reply({ ...ok, summary: 'You want lanterns here.' });
+		review({ ...ok, summary: 'You want lanterns here.' });
 		await runCoach(DAY);
 		expect((readSteps(readFileSync(file(FOR), 'utf8')) as any)[0].items).toEqual(['w3']);
 	});
 	it('offers seed words only, never words the owner captured', async () => {
 		db.update(schema.item).set({ source: 'tot_log' }).run();
 		words([{ source: 'journal', text: 'the boat thing was bad today' }]);
-		reply(ok);
+		review(ok);
 		await runCoach(DAY);
-		expect(JSON.stringify(complete.mock.calls)).not.toContain('harbour');
+		expect(agent.calls[0].prompt).not.toContain('harbour');
 	});
 });
 
@@ -303,11 +304,9 @@ describe('more freedom', () => {
 		{ exercise: 'A1', lang: 'en', count: 2, reason: 'r', items: ['w1'], new: [{ word: 'lucid', definition: 'Expressed clearly and easy to follow.', example: 'A ___ account.' }, { word: 'tepid', definition: 'the boat thing was bad today' }] }
 	];
 	const dump = () => (sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((t) => JSON.stringify(sqlite.prepare(`SELECT * FROM "${t.name}"`).all())).join('');
-	beforeEach(() => void (env.provider = 'anthropic'));
-	afterAll(() => void (env.provider = 'none'));
 	const run = async (extra: object = {}) => {
 		words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
-		reply({ summary: 'Fine.', plan, ...extra });
+		review({ summary: 'Fine.', plan, ...extra });
 		await runCoach(DAY, false, localDate());
 	};
 
@@ -436,7 +435,7 @@ describe('more freedom', () => {
 	it('a written sentence may not repeat a line the last review quoted', async () => {
 		writeCoach(DAY, '# Coach\n\n## Focus\n\n- You: *the old ferry was late again and nobody knew*\n\n' + basis('2026-01-01'));
 		words([{ source: 'journal', text: 'something else entirely was said here' }]);
-		reply({ summary: 'Fine.', plan: [{ exercise: 'A4', lang: 'en', count: 1, new: [{ sentence: 'The old ferry was late again.', word: 'late' }] }] });
+		review({ summary: 'Fine.', plan: [{ exercise: 'A4', lang: 'en', count: 1, new: [{ sentence: 'The old ferry was late again.', word: 'late' }] }] });
 		await runCoach(DAY);
 		expect(db.select().from(schema.item).all().some((i) => i.source === 'coach')).toBe(false);
 	});
@@ -455,8 +454,6 @@ describe('a prompt exercise cannot be passed by copying it', () => {
 	const notes = 'Notes after the trip:\n- The tent is the green four-person one, about six years old.\n- Second night: the long front pole snapped near the middle joint. Fibreglass, splintered.\n- Photo taken on the kitchen table this morning.\n- The camping shop in town closes at 13:00 on Saturdays.\n- It has to go back for a birthday on the 20th.\n- It was pitched side-on to the wind. No need to hear that again.\n- At home: a hacksaw, tape and glue, nothing else.';
 	const task = { title: 'Ask about the pole', instruction: 'Write the message you would send.', material: brief, criteria: ['It knows the pole is the question', 'It gives a price'], minutes: 3, kind: 'prompt' as const };
 	const say = (o: object) => complete.mockResolvedValueOnce({ text: JSON.stringify(o), provider: 'p', model: 'm', tokensIn: 1, tokensOut: 1, costUsd: 0, promptHash: 'h' });
-	beforeEach(() => void (env.provider = 'anthropic'));
-	afterAll(() => void (env.provider = 'none'));
 
 	it('calls the task handed back a copy, in either language', () => {
 		expect(isCopy(mine(brief), 'Write it.', brief)).toBe(true);
@@ -528,15 +525,14 @@ describe('each kind of text by what it is for', () => {
 	const md = () => readFileSync(file(FOR), 'utf8');
 	const go = async (items: object[], r: object) => {
 		words(items);
-		reply({ summary: 'Fine.', ...r });
+		review({ summary: 'Fine.', ...r });
 		await runCoach(DAY);
 	};
 
 	it('sends prompts only as conversations, and one that nothing follows not at all', async () => {
 		await go([entry, first, second, { source: 'message', c: 'bbbbbbbbbbbb', text: 'ALONE prompt here now' }, { source: 'message', text: 'UNPLACED prompt here now' }, { source: 'voice', text: 'SPOKEN words here' }], {});
-		const sent = JSON.parse(complete.mock.calls[0][0].messages[1].content);
-		expect(sent).toMatchObject({ writing: [entry], spoken: ['SPOKEN words here'], conversations: [[first.text, second.text]] });
-		expect(JSON.stringify(sent)).not.toMatch(/ALONE|UNPLACED|aaaaaaaa/);
+		expect(sent()).toMatchObject({ writing: [entry], spoken: ['SPOKEN words here'], conversations: [[first.text, second.text]] });
+		expect(agent.calls[0].prompt).not.toMatch(/ALONE|UNPLACED|aaaaaaaa/);
 	});
 	it('never makes a focus, nor a word to learn, of how a prompt is written', async () => {
 		await go([entry, first, second], {
@@ -586,15 +582,14 @@ describe('each kind of text by what it is for', () => {
 		const lone = Array.from({ length: 30 }, (_, i) => ({ source: 'message', c: i.toString(16).padStart(12, 'c'), text: 'x '.repeat(1800) + i }));
 		const said = c('a', 'plan the harbour trip', 'no, not that', 'plan the harbour trip', 'no, not that');
 		await go([...lone, ...said, ...c('b', 'plan the harbour trip', 'no, not that'), { ...c('d', 'one two three four')[0] }, { ...c('d', 'five six seven eight')[0], gap: true }], {});
-		const sent = JSON.parse(complete.mock.calls[0][0].messages[1].content);
-		expect(sent.conversations).toEqual([said.map((m) => m.text), ['one two three four', GAP, 'five six seven eight']]);
+		expect(sent().conversations).toEqual([said.map((m) => m.text), ['one two three four', GAP, 'five six seven eight']]);
 		expect(md()).toContain('6 messages');
 		expect(md()).toContain('None of 6');
 	});
 	it('loses neither the night nor the truth over a missing or odd mark', async () => {
 		const p = { opening: 'The ferry of hope', why: 'W', source: 'journal' };
 		await go([entry], { pieces: [5, { ...p, grammar: '4/5' }, { ...p, memetic: null }, { ...p, errors: ['x'] }] });
-		expect(complete).toHaveBeenCalledTimes(1);
+		expect(agent.calls).toHaveLength(1);
 		expect(md()).toContain('Grammar 4/5. W');
 		expect(md()).not.toContain('1/5');
 	});
@@ -643,10 +638,9 @@ describe('each kind of text by what it is for', () => {
 		writeCoach('2026-01-01', review('2025-12-31', 'EARLIER'));
 		writeCoach('2025-12-31', review('', 'OLDRULES'));
 		await go([entry], {});
-		const sent = JSON.parse(complete.mock.calls[0][0].messages[1].content);
-		expect(sent.previous.map((p: any) => p.day)).toEqual(['2025-12-31']);
-		expect(JSON.stringify(sent.previous)).toContain('EARLIER');
-		expect(JSON.stringify(sent)).not.toMatch(/SAMEDAY|OLDRULES/);
+		expect(sent().previous.map((p: any) => p.day)).toEqual(['2025-12-31']);
+		expect(JSON.stringify(sent().previous)).toContain('EARLIER');
+		expect(agent.calls[0].prompt).not.toMatch(/SAMEDAY|OLDRULES/);
 		expect(reviewedDay(md())).toBe(DAY);
 	});
 });

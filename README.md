@@ -12,7 +12,7 @@ Scores are computed in code wherever possible. Where judgment is needed, an opti
 - **Work sessions:** leave a short resume note, then recall it before you see it when you return.
 - **Progress:** per-skill Glicko-2 ratings, a daily plan, a repeatable benchmark, full history, and JSON, CSV and database export.
 - **Optional journal:** write in a folder of Markdown files and ask for reports and wording help.
-- **A coach you can talk to:** a chat on every page with the coach that reviews your day. Ask why something was scored or set as it was, and say what you want. It keeps notes about you as a teacher would, in Markdown files you can read and edit, and files what needs a change to the app for a coding session.
+- **A coach you can talk to:** a chat on every page with the coach that reviews your day. Ask why something was scored or set as it was, and say what you want. The coach is an agent with a folder of its own: it reads your journal, keeps notes about you as a teacher would, in Markdown files you can read and edit, follows an `AGENTS.md` you can change, and files what needs a change to the app for a coding session. It needs Anthropic as the provider.
 
 The [usage guide](docs/usage.md) covers each activity, the [design](docs/design.md) explains the architecture and evidence, and [scoring](docs/scoring.md) gives every formula.
 
@@ -87,8 +87,8 @@ Without the lexicon the app still runs, but frequency-based features have less d
 | `WS_DEEPSEEK_API_KEY`, `WS_DEEPSEEK_BASE_URL` | DeepSeek key and base URL |
 | `WS_OLLAMA_BASE_URL` | Ollama's OpenAI-compatible URL |
 | `WS_MODEL_FAST`, `WS_MODEL_JUDGE` | Model ids for quick checks and rubric grading. Set them for any provider other than DeepSeek |
-| `WS_MODEL_COACH` | Model id for the nightly coach. Defaults to the judge model |
-| `WS_PRICE_FAST`, `WS_PRICE_JUDGE`, `WS_PRICE_COACH` | USD per million tokens, `in/out`, for the cost log. Set the coach's with its model |
+| `WS_MODEL_COACH` | Model id for the coach's sessions: the nightly review and the chat. Defaults to the judge model. The coach runs only with `WS_LLM_PROVIDER=anthropic` |
+| `WS_PRICE_FAST`, `WS_PRICE_JUDGE` | USD per million tokens, `in/out`, for the cost log. The coach's sessions log the cost Claude Code reports, so they need no price |
 | `WS_DATA_DIR` | Database folder |
 | `WS_PORT`, `WS_ORIGIN`, `TZ`, `WS_UID`, `WS_GID` | Docker: local port, public URL, time zone and data owner |
 | `WS_DISPLAY_NAME` | Optional name for the home screen greeting |
@@ -98,14 +98,14 @@ Without the lexicon the app still runs, but frequency-based features have less d
 | `WS_JOURNAL_DIR`, `WS_JOURNAL_LINK_PREFIX` | Optional journal folder, and its path inside an Obsidian vault |
 | `WS_OWN_WORDS_DIR` | Optional folder of your own words, written by the coach's collector |
 | `WS_FEEDBACK_WEBHOOK` | Optional address the chat calls, with item ids only, to start a coding session on feedback. Treat it as a secret |
-| `WS_APP_DIR` | Where the chat reads the app's `docs/` and `src/` from. Defaults to the working directory: the repository in development, `/app` in Docker |
+| `WS_APP_DIR` | Where a coach session reads the app's `docs/` and `src/` from. Defaults to the working directory: the repository in development, `/app` in Docker |
 
 ## Optional integrations
 
 Copy `docker-compose.override.example.yml` to `docker-compose.override.yml`, keep only what you want, and mount only those folders.
 
 - **Claude Code sessions.** With `WS_CLAUDE_PROJECTS_DIR` set, Whetstone reads your local transcripts to list work sessions. If a model provider is on, a resume drill with no saved note can send a bounded tail of the conversation to it. Turn that off in Settings if you do not want it.
-- **Coach.** With `WS_OWN_WORDS_DIR` set as well as the journal folder, a nightly review sends text you wrote that day to the provider without asking, and chooses the next session. See [the coach](docs/usage.md#the-coach).
+- **Coach.** With `WS_OWN_WORDS_DIR` set as well as the journal folder, and Anthropic as the provider, a nightly review sends text you wrote that day to the provider without asking, and chooses the next session. The review and the chat are sessions of an agent (the Claude Agent SDK, which adds about 500 MB to the image) that starts in `Whetstone/Coach/` of the journal folder and can open any file under `WS_JOURNAL_DIR`, so mount there only what the coach may read. See [the coach](docs/usage.md#the-coach).
 - **Sessions on feedback.** The [chat](docs/usage.md#the-chat) files remarks about the app in a queue. Any tool that starts a coding agent from an HTTP call can pick them up: set `WS_FEEDBACK_WEBHOOK` to its address. Whetstone posts `{"source": "whetstone-feedback", "ids": [...]}` there and nothing else. The agent reads the items with `ww feedback` and closes each with `ww feedback done`.
 - **Journal.** `WS_JOURNAL_DIR` points at a folder holding `Journal/<yyyy>/<yy.mm>/<yyyy-mm-dd>.md`, optionally voice journals in `Journal/Voice Journals/` or `Journal/Voice Journal/<yyyy>/<yy.mm>/`, and a `Whetstone/` folder for reports. Whetstone edits entries in place and refuses to overwrite a file changed elsewhere. Reports and wording help send text to the provider only when you ask.
 

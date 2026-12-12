@@ -1,7 +1,6 @@
-// The side chat's answer, made safe: what the app accepts from the model, and what the model may be shown.
+// The chat with the coach, made safe: what the app accepts from a session, and what a session may be shown.
 // Deterministic; tested in tests/chat.test.ts.
 import { oneLine, plain } from './coach';
-import { LOG, logFile, noteFile, safeNoteOps, type NoteOp } from './notes';
 
 /** Parts of an item that would give the answer away while its attempt is still open. The History page hides the same ones. */
 export const HIDDEN_WHILE_OPEN = ['accept', 'hints', 'gapped', 'example', 'note', 'trap', 'reference'] as const;
@@ -17,34 +16,19 @@ export function promptFor(prompt: Record<string, any> | null, finished: boolean)
 /** The answer of an attempt: only once it is finished. A4's target is the flat word, which stands in the sentence shown. */
 export const targetFor = (exercise: string, target: string | null, finished: boolean): string | null => (finished || exercise === 'A4' ? target : null);
 
-export const DOCS = ['usage', 'design', 'scoring'] as const;
-export type DocName = (typeof DOCS)[number];
-
 export type Look =
 	| { what: 'attempts'; exercise?: string; lang?: 'en' | 'pt-PT'; days: number; limit: number }
 	| { what: 'attempt'; id: string }
 	| { what: 'progress' | 'today' | 'captures' | 'feedback' | 'settings' }
-	| { what: 'review' | 'exercises'; date: string } // the coach's review that shaped a date's session, and the work done on its exercises
-	| { what: 'notes'; file: string } // one file of the coach's notes or one day of its log; empty for the list
-	| { what: 'doc'; name: DocName; section: string }
-	| { what: 'files'; under: string }
-	| { what: 'source'; path: string; from: number };
+	| { what: 'review' | 'exercises'; date: string }; // the coach's review that shaped a date's session, and the work done on its exercises
+
+export const LOOKS = ['attempts', 'attempt', 'progress', 'today', 'review', 'exercises', 'captures', 'feedback', 'settings'] as const;
 
 export interface Filed {
 	route: 'code'; // work on the app. What the coach should remember goes into its notes instead
 	title: string;
 	text: string;
 	attempts: string[]; // attempts it is about, among those the model was shown
-	start: boolean; // the owner asked for work to begin now
-}
-
-export interface Turn {
-	looks: Look[];
-	reply: string;
-	file: Filed[];
-	notes: NoteOp[]; // changes to the coach's notes
-	drop: string[]; // filed items the owner withdrew
-	start: string[]; // filed items the owner asked to have worked on now
 }
 
 /**
@@ -53,9 +37,7 @@ export interface Turn {
  */
 export const asksToStart = (message: string) => /(^|[^\p{L}])(start|begin|go ahead|get on|do it|fix it|fix this|fix that|right away|now|session|come[cç]a|inicia|avan[cç]a|arranca|trata|resolve|corrige|j[aá]|agora|sess[aã]o)([^\p{L}]|$)/iu.test(message);
 
-export const MAX_LOOKS = 4; // per round
 export const MAX_FILED = 5; // per message
-export const MAX_NOTES = 6; // changes to the notes, per message
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
 const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
@@ -66,9 +48,9 @@ const int = (x: unknown, lo: number, hi: number, d: number) => {
 };
 
 /**
- * A path the chat may read: the documentation, the rubrics, the app's own source and its command-line tools.
- * Never anything under seed/ (the items hold the answers of drills still to come, and its notes quote some), the
- * database, or anything outside the app.
+ * A path inside the app that a coach session may read: the documentation, the rubrics, the app's own source and its
+ * command-line tools. Never anything under seed/ (the items hold the answers of drills still to come, and its notes
+ * quote some), the database, or anything outside the app.
  */
 export function safeSourcePath(raw: unknown): string | null {
 	if (typeof raw !== 'string') return null;
@@ -80,10 +62,11 @@ export function safeSourcePath(raw: unknown): string | null {
 	return p;
 }
 
-/** A file the chat may read has one of these endings; a folder is listed instead. */
+/** A file of the app that a session may read has one of these endings; a folder is listed instead. */
 export const isReadable = (path: string) => /\.(ts|svelte|md|ya?ml|mjs|css|sql|html)$/.test(path);
 
-function safeLook(raw: unknown): Look | null {
+/** A lookup from the closed list, with its numbers bounded, or null. Takes anything. */
+export function safeLook(raw: unknown): Look | null {
 	const l = obj(raw);
 	switch (l.what) {
 		case 'attempts': {
@@ -105,49 +88,18 @@ function safeLook(raw: unknown): Look | null {
 			const date = word(l.date, 10);
 			return { what: l.what, date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '' };
 		}
-		case 'notes': {
-			const file = logFile(l.file) ?? noteFile(l.file);
-			return { what: 'notes', file: file && file !== LOG ? file : '' };
-		}
-		case 'doc': {
-			const name = DOCS.find((d) => d === l.name);
-			return name ? { what: 'doc', name, section: word(l.section, 120) } : null;
-		}
-		case 'files': {
-			const under = safeSourcePath(l.under ?? 'src');
-			return under && !isReadable(under) ? { what: 'files', under } : null;
-		}
-		case 'source': {
-			const path = safeSourcePath(l.path);
-			return path && isReadable(path) ? { what: 'source', path, from: int(l.from, 1, 100_000, 1) } : null;
-		}
 		default:
 			return null;
 	}
 }
 
-/**
- * What the app takes from a reply: lookups from a closed list, a reply of bounded length, changes to the coach's notes
- * of a fixed shape, and feedback that names only attempts the model was shown, and withdraws or starts only items that
- * are open. Takes anything.
- */
-export function safeTurn(raw: unknown, known: { attempts: Set<string>; open: Set<string> }): Turn {
-	const r = obj(raw);
-	const looks = arr(r.look).map(safeLook).filter((l): l is Look => !!l).slice(0, MAX_LOOKS);
-	const file: Filed[] = [];
-	for (const x of arr(r.file)) {
-		const f = obj(x);
-		const route = f.route == null || f.route === 'code' ? ('code' as const) : null; // nothing else can be filed
-		const title = oneLine(typeof f.title === 'string' ? f.title : '').slice(0, 100);
-		const text = plain(f.text).slice(0, 2000);
-		if (!route || !title || !text) continue;
-		const attempts = [...new Set(arr(f.attempts).filter((a): a is string => typeof a === 'string' && known.attempts.has(a)))].slice(0, 8);
-		file.push({ route, title, text, attempts, start: f.start === true });
-		if (file.length === MAX_FILED) break;
-	}
-	const ids = (x: unknown) => [...new Set(arr(x).filter((d): d is string => typeof d === 'string' && known.open.has(d)))];
-	const drop = ids(r.drop);
-	return { looks, reply: typeof r.reply === 'string' ? r.reply.trim().slice(0, 4000) : '', file, notes: safeNoteOps(r.notes, { max: MAX_NOTES }), drop, start: ids(r.start).filter((id) => !drop.includes(id)) };
+/** Feedback as the app files it: complete, of bounded length, as plain text, and about attempts the session was shown. Takes anything. */
+export function safeFiled(raw: unknown, shown: Set<string>): Filed | null {
+	const f = obj(raw);
+	const title = oneLine(typeof f.title === 'string' ? f.title : '').slice(0, 100);
+	const text = plain(f.text).slice(0, 2000);
+	if (!title || !text) return null;
+	return { route: 'code', title, text, attempts: [...new Set(arr(f.attempts).filter((a): a is string => typeof a === 'string' && shown.has(a)))].slice(0, 8) };
 }
 
 const PAGES: [RegExp, string][] = [
@@ -189,23 +141,6 @@ export function describePage(raw: unknown): { path: string; about: string; attem
 	const attemptId = path.match(/^\/(?:history|attempts)\/([\w-]+)$/)?.[1];
 	const lang = new URLSearchParams(query).get('lang');
 	return { path, about, ...(attemptId ? { attemptId } : {}), ...(lang === 'en' || lang === 'pt-PT' || lang === 'mixed' ? { lang } : {}) };
-}
-
-/** The headings of a Markdown document, for choosing a section. */
-export function docIndex(md: string): string[] {
-	return md.split('\n').filter((l) => /^#{1,3}\s/.test(l)).map((l) => l.replace(/^#+\s+/, (m) => '  '.repeat(m.trim().length - 1)).trimEnd());
-}
-
-/** One section of a Markdown document: from the first heading that contains the words, to the next heading of its level or above. */
-export function docSection(md: string, heading: string, max = 9000): string | null {
-	const lines = md.split('\n');
-	const want = heading.toLowerCase().replace(/^#+\s*/, '').trim();
-	if (!want) return null;
-	const level = (l: string) => l.match(/^(#{1,6})\s/)?.[1].length ?? 0;
-	const at = lines.findIndex((l) => level(l) > 0 && l.toLowerCase().includes(want));
-	if (at < 0) return null;
-	const end = lines.findIndex((l, i) => i > at && level(l) > 0 && level(l) <= level(lines[at]));
-	return lines.slice(at, end < 0 ? undefined : end).join('\n').trim().slice(0, max);
 }
 
 /** Cut any value down to what a prompt can carry: long strings shortened, long lists trimmed. */
