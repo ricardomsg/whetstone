@@ -10,7 +10,7 @@
 	import Wrench from '@lucide/svelte/icons/wrench';
 
 	type Filed = { id: string; route: 'coach' | 'code'; title: string; status: string };
-	type Msg = { id: string; role: 'user' | 'assistant' | 'note'; state: string; at: number; text: string; html: string | null; path: string | null; filed: Filed[] };
+	type Msg = { id: string; role: 'user' | 'assistant' | 'note'; state: string; at: number; text: string; html: string | null; path: string | null; filed: Filed[]; noted?: string[] };
 
 	let open = $state(false);
 	let messages = $state<Msg[]>([]);
@@ -183,7 +183,7 @@
 		};
 	});
 
-	const LABEL = { coach: 'For your coach', code: 'For the app' };
+	const LABEL = { coach: 'For your coach', code: 'For the app' }; // "coach" is on messages from before it kept notes
 	const STATUS: Record<string, string> = { open: 'waiting', started: 'a session has it', done: 'done', dropped: 'withdrawn' };
 </script>
 
@@ -198,13 +198,14 @@
 	<aside class="chat" bind:this={panel} aria-label="Chat with your coach">
 		<header>
 			<b>Coach</b>
+			<a class="small" href="/notes" onclick={() => toggle(false)}>My notes on you</a>
 			<a class="small" href="/feedback" onclick={() => toggle(false)}>What I filed</a>
 			<span class="spacer"></span>
 			<button class="ghost sm" onclick={() => toggle(false)} aria-label="Close the chat"><X size={18} /></button>
 		</header>
 		<div class="list" bind:this={list} aria-live="polite">
 			{#if !messages.length}
-				<p class="muted small hint">Say what is wrong, what you would change, or ask why something happened. I can see the page you are on and what you have done here. What you tell me is kept: it goes to your nightly coach, or to a session that can change the app.</p>
+				<p class="muted small hint">I am the coach who reviews your day each night. Ask why something happened, tell me what you want from your training, or say what is wrong with the app. I can see the page you are on and what you have done here. What matters I keep in my notes, and what needs a change to the app goes to a session that can make it.</p>
 			{/if}
 			{#each messages as m (m.id)}
 				{#if m.role === 'user'}
@@ -216,10 +217,13 @@
 				{:else}
 					<div class="them">
 						<div class="bubble" class:failed={m.state === 'failed'}>{@html m.html}</div>
+						{#if m.noted?.length}
+							<a class="filed small" href="/notes" onclick={() => toggle(false)}><GraduationCap size={14} /><span><b>Noted</b> under {m.noted.map((n) => (n.startsWith('Log/') ? 'today\'s log' : n)).join(', ')}</span></a>
+						{/if}
 						{#each m.filed as f (f.id)}
 							<div class="filed small" class:off={f.status === 'dropped'}>
 								{#if f.route === 'coach'}<GraduationCap size={14} />{:else}<Wrench size={14} />{/if}
-								<span><b>{LABEL[f.route]}:</b> {f.title} <span class="faint">· {f.route === 'coach' && f.status === 'open' ? 'read every night' : STATUS[f.status]}</span></span>
+								<span><b>{LABEL[f.route]}:</b> {f.title} <span class="faint">· {f.route === 'coach' ? 'in my notes now' : STATUS[f.status]}</span></span>
 								{#if f.route === 'code' && f.status === 'open' && canStart}<button class="sm" onclick={() => start(f)}>Start a session</button>{/if}
 							</div>
 						{/each}
@@ -229,7 +233,7 @@
 		</div>
 		{#if problem}<div class="flash bad small">{problem}</div>{/if}
 		<form class="say" onsubmit={(e) => (e.preventDefault(), send())}>
-			<textarea bind:this={box} bind:value={draft} onkeydown={keys} rows="2" placeholder="Feedback or a question…" aria-label="Your message"></textarea>
+			<textarea bind:this={box} bind:value={draft} onkeydown={keys} rows="2" placeholder="Ask, tell, or say what is wrong…" aria-label="Your message"></textarea>
 			<button class="primary" type="submit" disabled={busy || !draft.trim()} aria-label="Send"><ArrowUp size={18} strokeWidth={2.6} /></button>
 		</form>
 	</aside>
@@ -266,6 +270,7 @@
 	@keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
 	.filed { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); }
 	.filed span { flex: 1; min-width: 0; }
+	a.filed { text-decoration: none; }
 	.filed :global(svg) { flex: none; color: var(--accent); }
 	.filed.off { opacity: 0.5; text-decoration: line-through; }
 	.note { align-self: center; max-width: 94%; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); }

@@ -20,7 +20,8 @@ import { writeCoach } from '../src/lib/server/journal/store';
 import { coachCards, dueCount, ensureCard, heldCount, releaseHeld } from '../src/lib/server/services';
 import { overrideScore } from '../src/lib/server/analytics';
 import * as E1 from '../src/lib/server/exercises/e1';
-import { fileFeedback, setStatus } from '../src/lib/server/feedback';
+import { fileFeedback } from '../src/lib/server/feedback';
+import { _forget, remember } from '../src/lib/server/coach/notes';
 
 const root = mkdtempSync(join(tmpdir(), 'ws-coach-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -157,20 +158,76 @@ describe('a run', () => {
 		expect((await runCoach(DAY)).status).toBe('exists');
 		expect(complete).toHaveBeenCalledTimes(1);
 	});
-	it('is told what the owner asked of it in the chat, for as long as the note stands', async () => {
-		db.delete(schema.feedback).run();
-		const note = fileFeedback({ route: 'coach', title: 'Everyday words', body: 'Choose words from everyday speech.' });
-		fileFeedback({ route: 'code', title: 'A bug', body: 'APPBUG the button is broken' });
-		words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
-		reply(ok);
-		await runCoach(DAY);
-		const sent = JSON.parse(complete.mock.calls[0][0].messages.at(-1).content);
-		expect(sent.ownerNotes).toEqual([{ since: expect.any(String), note: 'Choose words from everyday speech.' }]);
-		expect(JSON.stringify(sent)).not.toContain('APPBUG');
-		setStatus(note.id, 'dropped');
-		complete.mockClear();
-		await runCoach(DAY, true);
-		expect(JSON.parse(complete.mock.calls[0][0].messages.at(-1).content).ownerNotes).toEqual([]);
+	describe('its notes', () => {
+		const note = (name: string) => readFileSync(join(root, 'journal/Whetstone/Coach/Notes', `${name}.md`), 'utf8');
+		const notes = [
+			{ file: 'Progress', add: 'Leads with the point in two posts of three' },
+			{ file: 'Struggles', replace: 'Vague nouns in the journal', with: 'Vague nouns, now only in spoken text' },
+			{ file: 'Log', add: 'Set two drills on concrete nouns' },
+			{ file: 'Preferences', add: 'Wants longer sessions' },
+			{ file: 'Goals', add: 'Wants to write a book' },
+			{ file: 'Teaching', add: 'Lantern and harbour came easily' },
+			{ file: 'Owner wishes', add: 'Wants no more drills' }
+		];
+		beforeEach(() => {
+			db.delete(schema.feedback).run();
+			_forget();
+		});
+		it('are read before the review, with what the owner asked in the chat, and nothing filed for the app', async () => {
+			remember([{ file: 'Preferences', kind: 'add', text: 'Choose words from everyday speech', old: '' }], { day: '2026-01-01' });
+			fileFeedback({ route: 'code', title: 'A bug', body: 'APPBUG the button is broken' });
+			words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
+			reply(ok);
+			await runCoach(DAY);
+			const sent = JSON.parse(complete.mock.calls[0][0].messages.at(-1).content);
+			expect(sent.notes.files.find((f: any) => f.file === 'Preferences').notes).toContain('- 2026-01-01: Choose words from everyday speech');
+			expect(sent.ownerNotes).toBeUndefined();
+			expect(JSON.stringify(sent)).not.toContain('APPBUG');
+			expect(complete.mock.calls[0][0].messages[0].content).toContain('About your notes');
+		});
+		it('are brought up to date after the review, under the day it read, and stay out of the database', async () => {
+			remember([{ file: 'Struggles', kind: 'add', text: 'Vague nouns in the journal', old: '' }], { day: '2026-01-01' });
+			words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
+			reply({ ...ok, notes });
+			expect(await runCoach(DAY)).toMatchObject({ status: 'written', notes: 3, notesRefused: ['gives something away'] });
+			expect(note('Progress')).toMatch(/- 2026-01-02: Leads with the point in two posts of three\n$/);
+			expect(note('Struggles')).toMatch(/- 2026-01-02: Vague nouns, now only in spoken text\n$/);
+			expect(note('Struggles')).not.toContain('in the journal');
+			expect(note(`Log/${DAY}`)).toBe(`# ${DAY}\n\n- night: Set two drills on concrete nouns\n`);
+			for (const t of [schema.judgeEval, schema.llmUsage, schema.item, schema.dailySession]) expect(JSON.stringify(db.select().from(t).all())).not.toMatch(/Leads with the point|concrete nouns/);
+		});
+		it('never take a wish or an aim from the night, nor a word the plan or a card will ask for', async () => {
+			words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
+			reply({ ...ok, notes });
+			await runCoach(DAY);
+			expect(note('Preferences')).not.toContain('longer sessions');
+			expect(note('Goals')).not.toContain('book');
+			expect(existsSync(join(root, 'journal/Whetstone/Coach/Notes/Owner wishes.md'))).toBe(false);
+			// w2 is in the plan it wrote that night
+			expect(note('Teaching')).not.toMatch(/antern|arbour/);
+		});
+		it('are not written twice when the same day is reviewed again, nor at all when the review fails', async () => {
+			words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
+			reply({ ...ok, notes });
+			await runCoach(DAY);
+			await runCoach(DAY, true);
+			expect(note('Progress').match(/Leads with the point/g)).toHaveLength(1);
+			expect(note(`Log/${DAY}`).match(/Set two drills/g)).toHaveLength(1);
+			complete.mockReset();
+			complete.mockResolvedValue({ text: 'not json', provider: 'p', model: 'm', tokensIn: 1, tokensOut: 1, costUsd: 0, promptHash: 'h' });
+			const before = note('Progress');
+			writeFileSync(join(root, 'journal/Whetstone/Coach/Notes/Progress.md'), before.replace('Leads with the point in two posts of three', 'Edited by hand'));
+			expect((await runCoach(DAY, true)).status).toBe('failed');
+			expect(note('Progress')).not.toContain('Leads with the point');
+		});
+		it('take over a standing note filed before there were notes', async () => {
+			fileFeedback({ route: 'coach', title: 'Everyday words', body: 'Choose words from everyday speech.' });
+			words([{ source: 'journal', text: 'Honestly the boat thing was bad today' }]);
+			reply(ok);
+			await runCoach(DAY);
+			expect(JSON.stringify(JSON.parse(complete.mock.calls[0][0].messages.at(-1).content).notes)).toContain('Choose words from everyday speech.');
+			expect(db.select().from(schema.feedback).all()[0]).toMatchObject({ status: 'done' });
+		});
 	});
 	it('sends only known sources of the right day', async () => {
 		words([{ source: 'journal', text: 'the boat thing was bad today' }, { source: 'log', text: 'LOGTEXT' }]);

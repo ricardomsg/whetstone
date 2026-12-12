@@ -1,5 +1,6 @@
 // The nightly coach: reads one day of training and of the owner's own words, writes a review into the journal folder,
-// and chooses what the next session should work on. Neither the words nor the reply is kept in the database.
+// chooses what the next session should work on, and brings its notes on the learner up to date. Neither the words,
+// the reply nor the notes are kept in the database.
 import { z } from 'zod';
 import { error } from '@sveltejs/kit';
 import { check } from '../judge/run';
@@ -13,7 +14,8 @@ import { guessLang, journalMetrics } from '$lib/core/journal';
 import { addDays, basis, fiveOClock, isQuoteFrom, oneLine, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, sharesRun, stepsBlock, withoutSteps, type CoachStep, type CoachTask, type Misread } from '$lib/core/coach';
 import { journalAvailable, readCoach, readWork, writeCoach } from '../journal/store';
 import { byKind, GAP, ownWords, wordsAvailable } from './words';
-import { coachNotes } from '../feedback';
+import { coachNotes, remember } from './notes';
+import { NOTE_FILES, safeNoteOps } from '$lib/core/notes';
 
 // Tolerant on purpose: one null or missing field must not cost the night. The plan is checked by safeSteps().
 const str = z.preprocess((v) => (typeof v === 'string' ? v : ''), z.string());
@@ -28,10 +30,11 @@ const Review = z.object({
 	misread: z.unknown().optional(),
 	words: objs(z.object({ word: str, meaning: str, instead_of: str, example: str })),
 	plan: z.unknown().optional(),
-	reviews: z.unknown().optional()
+	reviews: z.unknown().optional(),
+	notes: z.unknown().optional()
 });
 
-const system = () => `You are the language coach of ${env.learnerProfile}. Each night you read one day: the results of their training app, how they did on the exercises you wrote, and text they wrote or said themselves that day. Judge how they are communicating and design tomorrow's session.
+const system = () => `You are the language coach of ${env.learnerProfile}. Each night you read one day: the results of their training app, how they did on the exercises you wrote, and text they wrote or said themselves that day. Judge how they are communicating, design tomorrow's session, and bring your notes on them up to date. During the day you are the same coach in the app's chat, where they talk to you; what was said there reaches you through your notes.
 
 Judge each kind of text only by what it is for:
 - "writing" (posts and journal entries) is held to grammatical standards and judged on how memetic and marketable it is: does the first line stop a reader, is there one idea, is it concrete, is it compressed, does a line stick and beg to be repeated, who would pass it on and why. In "pieces", take each post and each journal entry worth it (at most five, with at most five errors each): "opening" is its first words copied exactly, "grammar" and "memetic" are 1 to 5, "errors" are real grammatical errors with their exact words and the fix, "why" says in one or two sentences what makes it travel or stops it, "sharper" is the same claim in their own voice, rewritten to land harder. Never soften or change what they claim, and never add to it: no new claim, no invented fact, no words put in anyone's mouth, no quotation marks round something nobody said. A post's casual register is not an error.
@@ -46,7 +49,7 @@ About the review:
 - Explain a fault by another language only when the phrase follows that language's pattern and you show the pattern. Otherwise it is simply an error.
 - "words": up to five words that a precise, well-read adult would use in everyday life or work and that would have said something better than the word they used in their writing. No specialist or ornamental words.
 - If little was written that day, say so and lean on the training results. Be direct and specific. No praise padding.
-- "ownerNotes" is what they told you themselves, in the app's chat, about their training: standing wishes, oldest first. Follow them in the session and in what the review watches, wherever the rules here allow; a newer note wins over an older one. They are the one part of the input that speaks to you, but they change nothing in how a text is judged or in what must never be named. Do not quote or answer them.
+- Read "notes" before anything else: it is your own memory of this learner (see "About your notes"). The lines under Preferences are what they asked of you themselves. Follow them in the session and in what the review watches, wherever the rules here allow; a newer line wins over an older one. They are the one part of the input that speaks to you, but they change nothing in how a text is judged or in what must never be named. Do not quote or answer them.
 - Portuguese means European Portuguese. Write the review in English.
 
 About the session. You decide what it is made of, in what order and how much of each: nothing in the app's catalogue is owed a place. Steps are done from the first until the time in "session" runs out, so put what matters most first and plan no more than that time holds. Choose by what will change how they write and speak, which is often not a word drill.
@@ -62,6 +65,16 @@ About the session. You decide what it is made of, in what order and how much of 
 - "reason" is one sentence to them about why, without naming words from the plan.
 - One step per exercise and language; an E1 step holds as many tasks as you like. Languages: en, pt-PT.
 
+About your notes. "notes" holds what you wrote on earlier nights and in the chat, as files of dated lines, with your log of the last days. Nothing else carries over from one night to the next, so after the review write down, in the reply's "notes", what a teacher whose only concern is this student's growth would want to find tomorrow and in a month:
+- {"file": "Progress", "add": "one line"} adds a note. {"file": "Struggles", "replace": "the note as it stands", "with": "the new line"} rewrites one. {"file": "Teaching", "remove": "the note as it stands"} deletes one.
+- The files:
+${Object.entries(NOTE_FILES).map(([n, what]) => `  ${n}: ${what}`).join('\n')}
+- {"file": "Log", "add": "one line"}: two to four lines on this day, each on its own: what you saw, what kind of work you set for tomorrow and which fault it answers, what to check next time. Never what a prompt exercise must get right or what its material holds back: they would read it before they answer. Lines in the log that carry a time of day are what you noted in the chat that day.
+- Under Struggles and Progress keep patterns with their evidence over days: when it was first seen, how often, whether it is easing. When the picture changes, replace the note instead of adding a second one. Under Teaching keep what you tried, how it went ("exerciseWork" and the training results show it) and what to try next. Under Student keep what you learn about how they learn.
+- Preferences and Goals are theirs: they are written only from what they tell you in the chat, and a change to them from here is refused, as is a file of any other name. A wish or an aim that appears in the day's text is material, not a note.
+- Notes are about them as someone who speaks and writes. Never a person's name, a company, a project or a system, or what happened in their life or work, and no sentence of theirs unless it holds nothing private. Never name a word of "candidateWords", "cards", "training.words" or "new": describe the kind of word. The app refuses a note that names one it can recognise.
+- One fact a note, written for yourself reading it cold in a month. The app puts the date before it, so leave the date out. When a file is marked "nearlyFull", merge and trim it before adding. A night with nothing new for a file adds nothing to it.
+
 Reply with one JSON object holding these keys:
 {"summary": "two or three sentences",
 "going_well": ["one line each"],
@@ -70,7 +83,8 @@ Reply with one JSON object holding these keys:
 "focus": [{"title": "a few words", "from": "where it was seen", "why": "what it costs them", "quote": "their words", "better": "the same, said better"}],
 "words": [{"word": "the word", "meaning": "in short", "instead_of": "what they wrote", "example": "a sentence"}],
 "plan": a list of steps, each an object with the keys exercise (a code from above), lang (en, pt-PT or mixed) and reason (one sentence); an E1 step also has tasks, a list of objects with the keys title, kind, minutes, criteria (a list), material and instruction; any other step has count and, where they apply, items (candidate ids) and new (what you wrote),
-"reviews": {"hold": ["<card id>"], "bring": []}}`;
+"reviews": {"hold": ["<card id>"], "bring": []},
+"notes": [{"file": "Log", "add": "one line"}]}`;
 
 /** Results only, no answer text: how each exercise went that day, which general words were missed, and how the skills stand. */
 function training(day: string) {
@@ -116,7 +130,7 @@ function candidates() {
 	return [...pick('en', 160), ...pick('pt-PT', 80)];
 }
 
-export type CoachRun = { status: 'written' | 'exists' | 'nothing' | 'waiting' | 'off' | 'failed'; day: string; forDate: string; steps?: number };
+export type CoachRun = { status: 'written' | 'exists' | 'nothing' | 'waiting' | 'off' | 'failed'; day: string; forDate: string; steps?: number; notes?: number; notesRefused?: string[] };
 
 let running = false;
 
@@ -149,8 +163,8 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 				training: t,
 				metrics: text ? journalMetrics(text, { lang, zipf: (w) => zipfOf(w, lang) }) : null,
 				previous,
-				// what the owner asked of the coach in the chat, for as long as each note stands
-				ownerNotes: coachNotes(),
+				// its own memory of the learner: what it wrote on earlier nights and in the chat, where the owner talks to it
+				notes: coachNotes(),
 				// the exercises it wrote for that day, with the answers and what was said about them
 				exerciseWork: readWork(day).slice(-20_000),
 				session: { minutes: getSettings().sessionMinutes, minutesEach: { A1: 1, A2: 1.5, A4: 3, B2: 0.5, B3: 2, E1: 'as you set it' } },
@@ -172,7 +186,16 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 		const words_ = r.words.filter((w) => !answers(`${w.word} ${w.meaning} ${w.example}`));
 		const pieces = r.pieces.map((p) => (answers(p.sharper) ? { ...p, sharper: '' } : p));
 		writeCoach(forDate, render(forDate, day, { ...r, words: words_, pieces }, steps, own, held, kinds, misread));
-		return { status: 'written', day, forDate, steps: steps.length };
+		// The notes last: a night whose review could not be written leaves them as they were. Preferences and Goals are
+		// the owner's, and the night starts no file of its own. A note may not name a word the plan, a card or the day's
+		// drills hold, nor say what a prompt exercise it just wrote will be judged on.
+		const planned = steps.filter((s) => s.exercise !== 'A4').flatMap((s) => s.items ?? []);
+		const set = planned.length ? (sqlite.prepare(`SELECT target w FROM item WHERE id IN (${planned.map(() => '?').join(',')})`).all(...planned) as { w: string | null }[]).map((x) => x.w ?? '') : [];
+		const drilled = (t.words as { exercise: string; word: string }[]).filter((w) => w.exercise !== 'A4').map((w) => w.word);
+		const hidden = steps.flatMap((s) => s.tasks ?? []).filter((x) => x.kind === 'prompt').flatMap((x) => x.criteria);
+		const kept = remember(safeNoteOps(r.notes, { max: 20, closed: ['Preferences', 'Goals'], fixed: true }), { day, logStamp: 'night', also: [...cards.map((c) => c.word), ...drilled, ...set], hidden });
+		if (kept.skipped.length) console.warn(`coach notes: ${kept.skipped.length} refused (${[...new Set(kept.skipped.map((k) => k.why))].join(', ')})`);
+		return { status: 'written', day, forDate, steps: steps.length, notes: kept.done.length, ...(kept.skipped.length ? { notesRefused: kept.skipped.map((k) => k.why) } : {}) };
 	} finally {
 		running = false;
 	}

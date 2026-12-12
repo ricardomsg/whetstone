@@ -5,21 +5,9 @@
 </script>
 
 <h1>Feedback</h1>
-<p class="muted">What you told the coach in the chat, and what came of it. The chat button is on every page (Alt+Shift+C).</p>
+<p class="muted">What you told the coach about the app, and what came of it. What it keeps about you and your training is in <a href="/notes">its notes</a>. The chat button is on every page (Alt+Shift+C).</p>
 {#if form?.problem}<div class="flash warn">{form.problem}</div>{/if}
-
-<h2>Standing notes for your coach <span class="muted small">({data.coach.length})</span></h2>
-<p class="muted small">The nightly coach reads each of these every night until you remove it.</p>
-{#each data.coach as f (f.id)}
-	<div class="panel tight">
-		<div class="row nowrap">
-			<div style="flex:1;min-width:0"><b>{f.title}</b><div class="small muted body">{f.body}</div><div class="tiny faint">since {day(f.createdAt)}</div></div>
-			<form method="POST" action="?/drop" use:enhance><input type="hidden" name="id" value={f.id} /><button class="ghost sm" type="submit">Remove</button></form>
-		</div>
-	</div>
-{:else}
-	<p class="muted small">None.</p>
-{/each}
+{#if data.waiting}<div class="flash warn">{data.waiting} standing {data.waiting === 1 ? 'note' : 'notes'} from before could not be moved into the coach's notes: its Preferences file is full. Make room there and restart the app.</div>{/if}
 
 <div class="row">
 	<h2>For the app <span class="muted small">({data.code.length})</span></h2>
@@ -56,10 +44,10 @@
 		<div class="panel flat tight">
 			<div class="row nowrap">
 				<div style="flex:1;min-width:0">
-					<div class="row" style="gap:8px"><b>{f.title}</b><span class="tag" class:good={f.status === 'done'}>{f.status === 'done' ? 'done' : 'removed'}</span><span class="tiny faint">{f.route === 'coach' ? 'coach' : 'app'} · {day(f.updatedAt)}</span></div>
+					<div class="row" style="gap:8px"><b>{f.title}</b><span class="tag" class:good={f.status === 'done'}>{f.status === 'done' ? 'done' : 'removed'}</span><span class="tiny faint">{f.route === 'coach' ? 'a note for the coach · ' : ''}{day(f.updatedAt)}</span></div>
 					{#if f.resolution}<div class="small body">{f.resolution}</div>{/if}
 				</div>
-				<form method="POST" action="?/reopen" use:enhance><input type="hidden" name="id" value={f.id} /><button class="ghost sm" type="submit">Reopen</button></form>
+				{#if f.route === 'code'}<form method="POST" action="?/reopen" use:enhance><input type="hidden" name="id" value={f.id} /><button class="ghost sm" type="submit">Reopen</button></form>{/if}
 			</div>
 		</div>
 	{/each}

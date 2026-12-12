@@ -1,4 +1,5 @@
-// Feedback filed from the side chat: standing notes for the nightly coach, and work on the app that waits for a session.
+// Feedback filed from the chat: work on the app that waits for a coding session. What the coach should remember about
+// the owner goes into its notes (coach/notes.ts); rows on the "coach" route are from before it kept any.
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { error } from '@sveltejs/kit';
 import { db, schema } from './db';
@@ -29,16 +30,8 @@ export function listFeedback(o: { route?: Route; status?: Status[] } = {}): Feed
 	return db.select().from(schema.feedback).where(and(...where)).orderBy(desc(schema.feedback.createdAt)).all();
 }
 
-/** Items still wanted: a coach note that stands, or app work not finished yet. */
+/** Items still wanted: app work not finished yet. */
 export const openFeedback = (route?: Route) => listFeedback({ route, status: ['open', 'started'] });
-
-/** What the owner told the chat to pass on to the coach, oldest first. Read every night while it stands. */
-export function coachNotes(): { since: string; note: string }[] {
-	return openFeedback('coach')
-		.slice(0, 30)
-		.reverse()
-		.map((f) => ({ since: new Date(f.createdAt).toISOString().slice(0, 10), note: f.body.slice(0, 600) }));
-}
 
 /** A line in the chat that is not part of the conversation: what became of something filed there. */
 export function chatNote(body: string, meta: Record<string, any> = {}) {

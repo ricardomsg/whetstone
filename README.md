@@ -12,7 +12,7 @@ Scores are computed in code wherever possible. Where judgment is needed, an opti
 - **Work sessions:** leave a short resume note, then recall it before you see it when you return.
 - **Progress:** per-skill Glicko-2 ratings, a daily plan, a repeatable benchmark, full history, and JSON, CSV and database export.
 - **Optional journal:** write in a folder of Markdown files and ask for reports and wording help.
-- **A chat on every page:** ask why something was scored as it was, and leave feedback. It files each remark for the nightly coach or for a coding session.
+- **A coach you can talk to:** a chat on every page with the coach that reviews your day. Ask why something was scored or set as it was, and say what you want. It keeps notes about you as a teacher would, in Markdown files you can read and edit, and files what needs a change to the app for a coding session.
 
 The [usage guide](docs/usage.md) covers each activity, the [design](docs/design.md) explains the architecture and evidence, and [scoring](docs/scoring.md) gives every formula.
 

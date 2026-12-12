@@ -29,6 +29,12 @@ export function tasksLeft(date: string, lang: string): CoachTask[] {
 	return tasksOf(date, lang).filter((t) => !done.has(t.key)).map((t) => t.task);
 }
 
+/** A date's exercises as the owner may see them now: a prompt task keeps what it is judged on until it is answered. */
+export function tasksSeen(date: string) {
+	const done = doneKeys(date);
+	return (['en', 'pt-PT'] as const).flatMap((lang) => tasksOf(date, lang).map((t) => ({ lang, done: done.has(t.key), ...(done.has(t.key) ? { ...t.task, hidden: 0 } : taskShown(t.task)) })));
+}
+
 export function next(lang: Lang, ctx: { dailySessionId?: string | null } = {}) {
 	const date = localDate();
 	const done = doneKeys(date);

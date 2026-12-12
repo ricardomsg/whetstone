@@ -1,6 +1,7 @@
 // The side chat's answer, made safe: what the app accepts from the model, and what the model may be shown.
 // Deterministic; tested in tests/chat.test.ts.
 import { oneLine, plain } from './coach';
+import { LOG, logFile, noteFile, safeNoteOps, type NoteOp } from './notes';
 
 /** Parts of an item that would give the answer away while its attempt is still open. The History page hides the same ones. */
 export const HIDDEN_WHILE_OPEN = ['accept', 'hints', 'gapped', 'example', 'note', 'trap', 'reference'] as const;
@@ -23,22 +24,25 @@ export type Look =
 	| { what: 'attempts'; exercise?: string; lang?: 'en' | 'pt-PT'; days: number; limit: number }
 	| { what: 'attempt'; id: string }
 	| { what: 'progress' | 'today' | 'captures' | 'feedback' | 'settings' }
+	| { what: 'review' | 'exercises'; date: string } // the coach's review that shaped a date's session, and the work done on its exercises
+	| { what: 'notes'; file: string } // one file of the coach's notes or one day of its log; empty for the list
 	| { what: 'doc'; name: DocName; section: string }
 	| { what: 'files'; under: string }
 	| { what: 'source'; path: string; from: number };
 
 export interface Filed {
-	route: 'coach' | 'code';
+	route: 'code'; // work on the app. What the coach should remember goes into its notes instead
 	title: string;
 	text: string;
 	attempts: string[]; // attempts it is about, among those the model was shown
-	start: boolean; // code only: the owner asked for work to begin now
+	start: boolean; // the owner asked for work to begin now
 }
 
 export interface Turn {
 	looks: Look[];
 	reply: string;
 	file: Filed[];
+	notes: NoteOp[]; // changes to the coach's notes
 	drop: string[]; // filed items the owner withdrew
 	start: string[]; // filed items the owner asked to have worked on now
 }
@@ -51,6 +55,7 @@ export const asksToStart = (message: string) => /(^|[^\p{L}])(start|begin|go ahe
 
 export const MAX_LOOKS = 4; // per round
 export const MAX_FILED = 5; // per message
+export const MAX_NOTES = 6; // changes to the notes, per message
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
 const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
@@ -95,6 +100,15 @@ function safeLook(raw: unknown): Look | null {
 		case 'feedback':
 		case 'settings':
 			return { what: l.what };
+		case 'review':
+		case 'exercises': {
+			const date = word(l.date, 10);
+			return { what: l.what, date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '' };
+		}
+		case 'notes': {
+			const file = logFile(l.file) ?? noteFile(l.file);
+			return { what: 'notes', file: file && file !== LOG ? file : '' };
+		}
 		case 'doc': {
 			const name = DOCS.find((d) => d === l.name);
 			return name ? { what: 'doc', name, section: word(l.section, 120) } : null;
@@ -113,8 +127,9 @@ function safeLook(raw: unknown): Look | null {
 }
 
 /**
- * What the app takes from a reply: lookups from a closed list, a reply of bounded length, and feedback that names only
- * attempts the model was shown, and withdraws or starts only items that are open. Takes anything.
+ * What the app takes from a reply: lookups from a closed list, a reply of bounded length, changes to the coach's notes
+ * of a fixed shape, and feedback that names only attempts the model was shown, and withdraws or starts only items that
+ * are open. Takes anything.
  */
 export function safeTurn(raw: unknown, known: { attempts: Set<string>; open: Set<string> }): Turn {
 	const r = obj(raw);
@@ -122,17 +137,17 @@ export function safeTurn(raw: unknown, known: { attempts: Set<string>; open: Set
 	const file: Filed[] = [];
 	for (const x of arr(r.file)) {
 		const f = obj(x);
-		const route = f.route === 'coach' || f.route === 'code' ? f.route : null;
+		const route = f.route == null || f.route === 'code' ? ('code' as const) : null; // nothing else can be filed
 		const title = oneLine(typeof f.title === 'string' ? f.title : '').slice(0, 100);
 		const text = plain(f.text).slice(0, 2000);
 		if (!route || !title || !text) continue;
 		const attempts = [...new Set(arr(f.attempts).filter((a): a is string => typeof a === 'string' && known.attempts.has(a)))].slice(0, 8);
-		file.push({ route, title, text, attempts, start: route === 'code' && f.start === true });
+		file.push({ route, title, text, attempts, start: f.start === true });
 		if (file.length === MAX_FILED) break;
 	}
 	const ids = (x: unknown) => [...new Set(arr(x).filter((d): d is string => typeof d === 'string' && known.open.has(d)))];
 	const drop = ids(r.drop);
-	return { looks, reply: typeof r.reply === 'string' ? r.reply.trim().slice(0, 4000) : '', file, drop, start: ids(r.start).filter((id) => !drop.includes(id)) };
+	return { looks, reply: typeof r.reply === 'string' ? r.reply.trim().slice(0, 4000) : '', file, notes: safeNoteOps(r.notes, { max: MAX_NOTES }), drop, start: ids(r.start).filter((id) => !drop.includes(id)) };
 }
 
 const PAGES: [RegExp, string][] = [
@@ -162,6 +177,7 @@ const PAGES: [RegExp, string][] = [
 	[/^\/benchmark/, 'Benchmark'],
 	[/^\/checkin/, 'Check-in (F1)'],
 	[/^\/feedback/, 'Feedback: what was filed from this chat'],
+	[/^\/notes/, "The coach's notes about them"],
 	[/^\/settings/, 'Settings']
 ];
 

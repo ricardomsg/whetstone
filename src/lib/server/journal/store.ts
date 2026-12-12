@@ -63,7 +63,7 @@ function present(p: string): boolean {
  * Write a file without ever leaving it half-written: the text goes to a temporary sibling, is flushed to disk,
  * and replaces the file in one rename. The name matches Syncthing's own temporary-file pattern, so it never syncs.
  */
-function writeAtomic(p: string, text: string) {
+export function writeAtomic(p: string, text: string) {
 	const tmp = join(dirname(p), `.syncthing.${basename(p)}.${randomBytes(4).toString('hex')}.whetstone.tmp`);
 	const fd = openSync(tmp, 'wx'); // a new file only: never follows a link or reuses one left behind
 	try {
@@ -203,6 +203,9 @@ export function writtenBaseline(): Baseline {
 const COACH = 'Whetstone/Coach';
 const COACH_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** The folder of the coach's notes, checked like every other path in the journal folder. */
+export const coachNotesDir = () => abs(`${COACH}/Notes`);
+
 export function readCoach(date: string): string | null {
 	if (!COACH_DATE.test(date)) error(400, 'Bad date');
 	const p = abs(`${COACH}/${date}.md`);
@@ -214,6 +217,12 @@ export function writeCoach(date: string, md: string) {
 	const p = abs(`${COACH}/${date}.md`);
 	mkdirSync(dirname(p), { recursive: true });
 	renameSync(writeAtomic(p, md), p);
+}
+
+/** The dates a review was written for, newest first. */
+export function coachDates(): string[] {
+	const d = abs(COACH);
+	return existsSync(d) ? readdirSync(d).filter((n) => COACH_DATE.test(n.slice(0, -3)) && n.endsWith('.md')).map((n) => n.slice(0, -3)).sort().reverse().slice(0, 60) : [];
 }
 
 /** What was done on a date's exercises written by the coach: task, answer and feedback, in the journal folder only. */

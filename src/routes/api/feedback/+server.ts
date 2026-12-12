@@ -30,6 +30,8 @@ export const POST = async ({ request }) => {
 			if (f.status === 'dropped') error(409, 'it is already closed');
 			return json({ item: resolve(f.id, 'dropped', said) });
 		case 'reopen':
+			// a standing note from before the coach kept notes lives in the notes now: open again, it would be copied there twice
+			if (f.route === 'coach') error(409, "it is in the coach's notes now");
 			return json({ item: setStatus(f.id, 'open') });
 		case 'start': {
 			const r = await startSession([f.id]);

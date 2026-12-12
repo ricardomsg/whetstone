@@ -1,5 +1,8 @@
 // Every text here is invented.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { asksToStart, bounded, describePage, docIndex, docSection, promptFor, safeSourcePath, safeTurn, targetFor } from '../src/lib/core/chat';
 
 const complete = vi.hoisted(() => vi.fn());
@@ -8,7 +11,11 @@ vi.mock('../src/lib/server/llm/provider', async (orig) => ({ ...(await orig<obje
 import { env } from '../src/lib/server/env';
 import { db, schema } from '../src/lib/server/db';
 import { say, settled, thread, peek } from '../src/lib/server/chat';
-import { coachNotes, listFeedback, resolve, startSession } from '../src/lib/server/feedback';
+import { fileFeedback, listFeedback, resolve, startSession } from '../src/lib/server/feedback';
+import { _forget, remember } from '../src/lib/server/coach/notes';
+import { writeCoach, appendWork } from '../src/lib/server/journal/store';
+import { stepsBlock } from '../src/lib/core/coach';
+import { localDate } from '../src/lib/server/dates';
 import { saveSettings, getSettings } from '../src/lib/server/settings';
 
 const known = { attempts: new Set(['a1', 'a2']), open: new Set(['f_open']) };
@@ -21,12 +28,18 @@ describe('what is accepted from the model', () => {
 	it('never takes more lookups in a round than the limit', () => {
 		expect(safeTurn({ look: Array(20).fill({ what: 'today' }) }, known).looks).toHaveLength(4);
 	});
-	it('files only complete feedback, on a known route, about attempts it was shown', () => {
-		const t = safeTurn({ reply: 'ok', file: [{ route: 'coach', title: '# Fewer rare nouns', text: 'Give me fewer rare nouns.', attempts: ['a1', 'made-up', 'a1'], start: true }, { route: 'email', title: 'x', text: 'y' }, { route: 'code', title: '', text: 'y' }, { route: 'code', title: 'Hint is wrong', text: 'The second hint counts the syllables wrongly.', start: true }, 'junk', null] }, known);
+	it('files only complete feedback for the app, about attempts it was shown', () => {
+		const t = safeTurn({ reply: 'ok', file: [{ title: '# A bad item', text: 'The definition fits two words.', attempts: ['a1', 'made-up', 'a1'] }, { route: 'coach', title: 'Fewer rare nouns', text: 'Give me fewer rare nouns.' }, { route: 'email', title: 'x', text: 'y' }, { route: 'code', title: '', text: 'y' }, { route: 'code', title: 'Hint is wrong', text: 'The second hint counts the syllables wrongly.', start: true }, 'junk', null] }, known);
 		expect(t.file).toEqual([
-			{ route: 'coach', title: 'Fewer rare nouns', text: 'Give me fewer rare nouns.', attempts: ['a1'], start: false },
+			{ route: 'code', title: 'A bad item', text: 'The definition fits two words.', attempts: ['a1'], start: false },
 			{ route: 'code', title: 'Hint is wrong', text: 'The second hint counts the syllables wrongly.', attempts: [], start: true }
 		]);
+	});
+	it('takes changes to the notes of a fixed shape, and reads the notes, a review and a day of exercises only by name and date', () => {
+		const t = safeTurn({ notes: [{ file: 'preferences', add: 'No farm vocabulary' }, { file: '../x', add: 'y' }, ...Array(9).fill({ file: 'Log', add: 'z' })], look: [{ what: 'review', date: '2026-01-02' }, { what: 'exercises', date: '../x' }, { what: 'notes', file: 'Log/2026-01-02' }, { what: 'notes', file: '../../etc' }] }, known);
+		expect(t.notes).toHaveLength(6);
+		expect(t.notes[0]).toEqual({ file: 'Preferences', kind: 'add', text: 'No farm vocabulary', old: '' });
+		expect(t.looks).toEqual([{ what: 'review', date: '2026-01-02' }, { what: 'exercises', date: '' }, { what: 'notes', file: 'Log/2026-01-02' }, { what: 'notes', file: '' }]);
 	});
 	it('strips what a note app or a page would act on, and bounds the lengths', () => {
 		const t = safeTurn({ reply: 'r'.repeat(9000), file: [{ route: 'code', title: 't'.repeat(300), text: `<img src=x> see https://example.test/a [[link]] ${'w '.repeat(3000)}` }] }, known);
@@ -41,7 +54,7 @@ describe('what is accepted from the model', () => {
 		expect(safeTurn({ start: ['f_open'], drop: ['f_open'] }, known).start).toEqual([]);
 	});
 	it('takes anything without throwing', () => {
-		for (const x of [null, 'text', 4, [], { look: 'all', file: { route: 'code' }, drop: 'f_open', reply: { a: 1 } }]) expect(safeTurn(x, known)).toEqual({ looks: [], reply: '', file: [], drop: [], start: [] });
+		for (const x of [null, 'text', 4, [], { look: 'all', file: { route: 'code' }, drop: 'f_open', reply: { a: 1 } }]) expect(safeTurn(x, known)).toEqual({ looks: [], reply: '', file: [], notes: [], drop: [], start: [] });
 	});
 });
 
@@ -109,8 +122,16 @@ describe('a message', () => {
 	const attempt = (id: string, finished: boolean) =>
 		db.insert(schema.attempt).values({ id, exercise: 'A1', itemId: 'w1', lang: 'en', startedAt: Date.now() - 60_000, finishedAt: finished ? Date.now() - 30_000 : null, input: { answers: [{ text: 'grove', verdict: 'wrong' }], states: [] }, hintsUsed: 1, state: finished ? 'correct' : null, metrics: finished ? { hints: 1 } : null, scores: finished ? { WR: 85 } : null }).run();
 
+	const root = mkdtempSync(join(tmpdir(), 'ws-chat-'));
+	afterAll(() => rmSync(root, { recursive: true, force: true }));
+	const note = (name: string) => readFileSync(join(root, 'journal/Whetstone/Coach/Notes', `${name}.md`), 'utf8');
+
 	beforeEach(() => {
 		complete.mockReset();
+		rmSync(root, { recursive: true, force: true });
+		mkdirSync(join(root, 'journal/Journal'), { recursive: true });
+		env.journalDir = join(root, 'journal');
+		_forget();
 		env.feedbackWebhook = '';
 		for (const t of [schema.chatMessage, schema.feedback, schema.attempt, schema.dailySession, schema.judgeEval, schema.llmUsage, schema.item]) db.delete(t).run();
 		db.insert(schema.item).values({ id: 'w1', exercise: 'A1', lang: 'en', target: 'orchard', prompt: { definition: 'a place where fruit trees grow', accept: ['fruit garden'], hints: { syllables: 2 }, example: 'They picked apples in the ___.' }, rating: 1500, rd: 200, vol: 0.06, source: 'seed', parallelSet: 0, active: true }).run();
@@ -153,28 +174,91 @@ describe('a message', () => {
 		expect(sent()).toContain('fruit garden');
 	});
 
-	it('files feedback for the coach and for the app, tied to the attempts it was shown', async () => {
+	it('keeps what they say about their training in its notes, and files what is about the app', async () => {
 		attempt('a_done', true);
-		complete.mockResolvedValue(reply({ reply: 'Filed both.', file: [{ route: 'coach', title: 'Everyday words', text: 'Choose words used in everyday speech, not farm vocabulary.', attempts: ['a_done', 'a_unknown'] }, { route: 'code', title: 'Second hint is wrong', text: 'On A1 the syllable hint said 2 where the owner counts 3.', attempts: ['a_done'], start: false }] }));
+		complete.mockResolvedValue(reply({ reply: 'Noted, and filed the hint.', notes: [{ file: 'Preferences', add: 'Everyday words, no farm vocabulary' }, { file: 'Log', add: 'Said the farm words bore them' }], file: [{ title: 'Second hint is wrong', text: 'On A1 the syllable hint said 2 where the owner counts 3.', attempts: ['a_done', 'a_unknown'], start: false }] }));
 		say('too many farm words, and the syllable hint was wrong', '/x/a1');
 		await settled();
-		const all = listFeedback();
-		expect(all.map((f) => [f.route, f.title, f.status, f.context?.attempts])).toEqual(expect.arrayContaining([['coach', 'Everyday words', 'open', ['a_done']], ['code', 'Second hint is wrong', 'open', ['a_done']]]));
-		expect(coachNotes()).toEqual([{ since: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), note: 'Choose words used in everyday speech, not farm vocabulary.' }]);
-		expect(thread().messages[1].filed.map((f: any) => [f.route, f.status])).toEqual([['coach', 'open'], ['code', 'open']]);
+		expect(listFeedback().map((f) => [f.route, f.title, f.status, f.context?.attempts])).toEqual([['code', 'Second hint is wrong', 'open', ['a_done']]]);
+		expect(note('Preferences')).toMatch(/- \d{4}-\d\d-\d\d: Everyday words, no farm vocabulary\n$/);
+		expect(note(`Log/${localDate()}`)).toMatch(/- \d\d:\d\d: Said the farm words bore them\n$/);
+		const m = thread().messages[1];
+		expect(m.noted).toEqual(['Preferences', `Log/${localDate()}`]);
+		expect(m.filed.map((f: any) => [f.route, f.status])).toEqual([['code', 'open']]);
+		// the database keeps which files changed, and none of the notes
+		expect(JSON.stringify(db.select().from(schema.chatMessage).all())).not.toMatch(/Everyday words|bore them/);
+	});
+
+	it('is handed its notes on the next message, and can change and remove them', async () => {
+		complete.mockResolvedValue(reply({ notes: [{ file: 'Goals', add: 'Wants to write posts that get passed on' }, { file: 'Preferences', add: 'Ten minutes a day' }] }));
+		say('I want my posts to travel, and ten minutes a day', '/today');
+		await settled();
+		expect(thread().messages[1].text).toBe('Noted.');
+		complete.mockResolvedValue(reply({ reply: 'Fifteen it is.', notes: [{ file: 'Preferences', replace: 'Ten minutes a day', with: 'Fifteen minutes a day' }, { file: 'Goals', remove: 'Wants to write posts that get passed on' }, { file: 'Goals', remove: 'Never written' }] }));
+		say('make it fifteen, and forget the posts', '/today');
+		await settled();
+		const got = JSON.parse(complete.mock.calls[1][0].messages.at(-1).content).notes;
+		expect(got.files.find((f: any) => f.file === 'Goals').notes).toContain('Wants to write posts that get passed on');
+		expect(note('Preferences')).toMatch(/: Fifteen minutes a day\n$/);
+		expect(note('Preferences')).not.toContain('Ten minutes');
+		expect(note('Goals')).not.toContain('posts');
+		expect(thread().messages.at(-1)!.text).toBe('Fifteen it is.\n\n**One note was not kept.** The note to change is not in that file, word for word.');
+	});
+
+	it('does not note a word that a drill is asking for, and says so', async () => {
+		attempt('a_open', false);
+		complete.mockResolvedValue(reply({ reply: 'Noted.', notes: [{ file: 'Struggles', add: 'Cannot find orchard' }] }));
+		say('I keep failing this one', '/x/a1');
+		await settled();
+		expect(note('Struggles')).not.toContain('orchard');
+		expect(thread().messages[1].text).toBe('Noted.\n\n**One note was not kept.** A note may not name a word that a drill will ask you for.');
+		expect(thread().messages[1].noted).toEqual([]);
+	});
+
+	it('speaks as the coach: it has its review for today and its exercises as the owner sees them', async () => {
+		const today = localDate();
+		const task = (o: object) => ({ title: 'T', instruction: 'Do it.', material: 'MATERIAL about a ferry', criteria: ['CRITERION the ferry time is given'], minutes: 2, kind: 'other', ...o });
+		writeCoach(today, `# Coach, for ${today}\n\nREVIEWTEXT you led with the point.\n${stepsBlock([{ exercise: 'E1', lang: 'en', count: 2, reason: 'r', tasks: [task({ title: 'Open task' }), task({ title: 'Prompt task', kind: 'prompt', criteria: ['SECRET it knows there are two bikes'] })] } as any])}`);
+		appendWork(today, '## Open task\n\nANSWERTEXT my answer\n');
+		writeCoach('2026-01-03', `# Coach, for 2026-01-03\n\nOLDREVIEW the opening was slow.\n${stepsBlock([{ exercise: 'A1', lang: 'en', count: 1, reason: 'r', items: ['w1'] } as any])}`);
+		remember([{ file: 'Teaching', kind: 'add', text: 'TEACHNOTE compression drills land well', old: '' }]);
+		complete.mockResolvedValueOnce(reply({ look: [{ what: 'exercises', date: today }, { what: 'review', date: '' }, { what: 'notes', file: '' }, { what: 'review', date: '2026-01-03' }] })).mockResolvedValue(reply({ reply: 'Because you buried the point twice.' }));
+		say('why did you give me this exercise?', '/x/e1?lang=en');
+		await settled();
+		const first = JSON.parse(complete.mock.calls[0][0].messages.at(-1).content);
+		expect(first.now.coach.review).toContain('REVIEWTEXT');
+		expect(first.now.coach.exercises.map((x: any) => [x.title, x.criteria.length, x.hidden])).toEqual([['Open task', 1, 0], ['Prompt task', 0, 1]]);
+		expect(JSON.stringify(first.notes)).toContain('TEACHNOTE');
+		expect(sent()).toContain('ANSWERTEXT');
+		const found = JSON.parse(complete.mock.calls[1][0].messages.at(-1).content).found;
+		expect(found[1].result).toEqual({ dates: [today, '2026-01-03'] });
+		expect(found[3].result).toMatchObject({ for: '2026-01-03', review: expect.stringContaining('OLDREVIEW'), exercises: [] });
+		// the words a review chose are in a block of the file that is never handed over
+		expect(sent()).not.toMatch(/w1|<!--/);
+		expect(sent()).not.toContain('SECRET');
+		expect(complete.mock.calls[0][0].messages[0].content).toContain('same coach who reads their day each night');
 	});
 
 	it('shows the model what is already filed, and lets the owner withdraw it', async () => {
-		complete.mockResolvedValue(reply({ reply: 'Filed.', file: [{ route: 'coach', title: 'Shorter sessions', text: 'Plan ten minutes, not fifteen.' }] }));
-		say('sessions are too long', '/today');
+		complete.mockResolvedValue(reply({ reply: 'Filed.', file: [{ title: 'Timer keeps running', text: 'The drill timer runs while the chat is open.' }] }));
+		say('the timer should stop', '/today');
 		await settled();
 		const id = listFeedback()[0].id;
 		complete.mockResolvedValue(reply({ reply: 'Withdrawn.', drop: [id, 'f_made_up'] }));
-		say('forget that, fifteen is fine', '/today');
+		say('forget that, it is fine', '/today');
 		await settled();
 		expect(sent()).toContain(id);
 		expect(listFeedback()[0]).toMatchObject({ status: 'dropped' });
-		expect(coachNotes()).toEqual([]);
+	});
+
+	it('takes a standing note from before into its notes, and never starts a session on one', async () => {
+		const old = fileFeedback({ route: 'coach', title: 'Shorter', body: 'Plan ten minutes, not fifteen.' });
+		expect(await startSession([old.id])).toMatchObject({ started: [] });
+		complete.mockResolvedValue(reply({ reply: 'Yes.' }));
+		say('do you remember what I asked?', '/today');
+		await settled();
+		expect(JSON.stringify(JSON.parse(complete.mock.calls[0][0].messages.at(-1).content).notes)).toContain('Plan ten minutes, not fifteen.');
+		expect(listFeedback()[0]).toMatchObject({ route: 'coach', status: 'done' });
 	});
 
 	it('is kept as unsorted feedback when nobody answers', async () => {
@@ -275,20 +359,16 @@ describe('a message', () => {
 			expect(url).toBe('https://hook.example.test/t');
 			expect(JSON.parse(String(init.body))).toEqual({ source: 'whetstone-feedback', ids: [f.id] });
 		});
-		it('starts an item filed earlier when asked, and never a note for the coach', async () => {
+		it('starts an item filed earlier when asked, and nothing it made up', async () => {
 			const f = await fileOne(false);
-			complete.mockResolvedValue(reply({ reply: 'Noted.', file: [{ route: 'coach', title: 'Shorter', text: 'Plan ten minutes.' }] }));
-			say('and shorter sessions', '/today');
-			await settled();
-			const note = listFeedback().find((x) => x.route === 'coach')!;
 			env.feedbackWebhook = 'https://hook.example.test/t';
 			const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
 			vi.stubGlobal('fetch', fetchMock);
-			complete.mockResolvedValue(reply({ reply: 'Started.', start: [f.id, note.id, 'f_made_up'] }));
+			complete.mockResolvedValue(reply({ reply: 'Started.', start: [f.id, 'f_made_up'] }));
 			say('start on the hint now', '/x/a1');
 			await settled();
 			expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body)).ids).toEqual([f.id]);
-			expect(listFeedback().map((x) => [x.route, x.status]).sort()).toEqual([['coach', 'open'], ['code', 'started']]);
+			expect(listFeedback().map((x) => [x.route, x.status])).toEqual([['code', 'started']]);
 		});
 		it('does not start on the model\'s word alone', async () => {
 			env.feedbackWebhook = 'https://hook.example.test/t';

@@ -325,7 +325,7 @@ export const chatMessage = sqliteTable(
 	(t) => [index('chat_message_time').on(t.createdAt)]
 );
 
-// Feedback filed from the chat. Route 'coach': a standing note the nightly coach reads while it is open.
+// Feedback filed from the chat. Route 'coach' is from before the coach kept notes of its own: those rows are moved into the notes.
 // Route 'code': work on the app itself, waiting for a session to pick it up.
 export const feedback = sqliteTable(
 	'feedback',
