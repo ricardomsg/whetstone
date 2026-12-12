@@ -116,6 +116,37 @@ it('keeps lines starting with # in a message, and never lets the allow list swit
 	expect(guard('--staged').stderr).toContain('i.md:1  private-pattern-1');
 });
 
+it('reads the names too: a path, a branch, and what the app itself writes', () => {
+	stage('docs/zorblax/plan.md', 'fine\n');
+	stage('exports/whetstone-2026-01-02.json', '{}\n');
+	stage('Whetstone/Coach/Notes/Goals.md', 'fine\n');
+	stage(['src/routes', 'home', 'today', 'page.ts'].join('/'), 'export {};\n'); // a route, not a home folder
+	const r = guard('--staged');
+	expect(r.stderr).toContain('docs/zorblax/plan.md (its path):1  private-pattern-1');
+	expect(r.stderr).toContain('whetstone-2026-01-02.json  export');
+	expect(r.stderr).toContain('Goals.md  coach-files');
+	expect(r.stderr).not.toContain('home-path');
+	git('reset', '-q', '--hard');
+	const head = git('rev-parse', 'HEAD').toString().trim();
+	const push = spawnSync('node', [GUARD, '--push'], { cwd: repo, env, encoding: 'utf8', input: `refs/heads/for-zorblax ${head} refs/heads/for-zorblax ${'0'.repeat(40)}\n` });
+	expect(push.status).toBe(1);
+	expect(push.stderr).toContain('branch or tag name:1  private-pattern-1');
+});
+
+it('takes an allow entry only for a named place and a rule that can be a false alarm', () => {
+	stage('.public-guard-allow', `* email\nx?/?*/?*/?* email\ndocs/* anthropic-key\ndocs/* database\nstatic/icons/*.png binary-file\n`);
+	stage('docs/m.md', `write to ${MAIL}, key ${KEY}\n`);
+	stage('docs/n.db', 'x');
+	writeFileSync(join(repo, 'o.png'), Buffer.from([1, 0, 2, 0]));
+	mkdirSync(join(repo, 'static/icons/more'), { recursive: true });
+	writeFileSync(join(repo, 'static/icons/more/p.png'), Buffer.from([1, 0, 2, 0]));
+	writeFileSync(join(repo, 'static/icons/q.png'), Buffer.from([1, 0, 2, 0]));
+	git('add', 'o.png', 'static');
+	const r = guard('--staged');
+	for (const found of ['docs/m.md:1  email', 'docs/m.md:1  anthropic-key', 'docs/n.db  database', 'static/icons/more/p.png  binary-file']) expect(r.stderr).toContain(found);
+	expect(r.stderr).not.toContain('q.png');
+});
+
 it('checks what a merge brings in when it is pushed', () => {
 	git('checkout', '-q', '-b', 'side');
 	stage('j.txt', 'side\n');

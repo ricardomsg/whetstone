@@ -30,4 +30,15 @@ data/
 .agents
 __pycache__/
 docker-compose.override.yml
+coach-notes/
+backups/
+coverage/
+*.log
+*.bak
+*.dump
+*.jsonl
+whetstone-20*
+.mcp.json
+CLAUDE.local.md
+seed/scripts/.cache/
 seed/lexicon/*.tsv.gz

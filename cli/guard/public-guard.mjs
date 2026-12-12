@@ -3,8 +3,8 @@
 // The git hooks in .githooks run it on every commit and push; CI runs it with --ci.
 //
 //   node cli/guard/public-guard.mjs --staged             files about to be committed, and the identity
-//   node cli/guard/public-guard.mjs --message FILE       a commit message
-//   node cli/guard/public-guard.mjs --push [REMOTE]      commits and tags about to be pushed (refs on stdin, as git gives them)
+//   node cli/guard/public-guard.mjs --message FILE       a commit message, or any text about to be posted (an issue, a comment)
+//   node cli/guard/public-guard.mjs --push [REMOTE]      commits, tags and branch names about to be pushed (refs on stdin, as git gives them)
 //   node cli/guard/public-guard.mjs --all                every file of every commit, every identity and message
 //   add --ci                                             public rules only, and never print what matched
 //
@@ -55,12 +55,24 @@ const PERSONAL_RULES = [
 const PATH_RULES = [
 	['env-file', /(^|\/)\.env(\.(?!example$|test$)[^/]+)?$/i],
 	['database', /\.(db|sqlite3?)(-wal|-shm|-journal)?$/i],
+	['sql-file', /\.sql$/i],
 	['data-folder', /(^|\/)data\//i],
+	// what the app and its collector write, and what it reads: the coach's notes and reviews, wording help, reports, journal entries, a collected day, an export
+	['coach-files', /(^|\/)(coach-notes|Whetstone)\//i],
+	['journal', /(^|\/)(Journal\/\d{4}|Voice Journal)\//],
+	['collected-day', /(^|\/)\d{4}-\d{2}-\d{2}\.[\w-]+\.json$/],
+	['export', /(^|\/)whetstone-\d{4}-\d{2}-\d{2}[^/]*$/i],
 	['transcript', /\.jsonl$/i],
 	['local-compose', /(^|\/)docker-compose\.override\.ya?ml$/i],
-	['archive-or-key', /\.(bundle|enc|gpg|pem|key|p12|pfx|kdbx|zip|tar|gz|tgz|7z|rar|pdf|csv|tsv|xlsx?|docx?|odt|ods)$/i],
-	['backup', /(^|\/)backups?\//i]
+	['key-file', /\.(enc|gpg|pem|key|p12|pfx|kdbx)$/i],
+	['archive-or-document', /\.(bundle|zip|tar|gz|tgz|7z|rar|pdf|csv|tsv|xlsx?|docx?|odt|ods)$/i],
+	['backup', /(^|\/)backups?\/|\.(bak|dump|orig)$/i],
+	['log-file', /\.log(\.\d+)?$/i]
 ];
+
+// The only rules the allow list may switch off, and only for paths it names: a rule that recognises a secret by
+// its format, a database, an env file or a private finding is never a false alarm worth allowing.
+const ALLOWABLE = new Set(['email', 'tailnet-host', 'tailnet-ip', 'private-ip', 'home-path', 'secret-value', 'secret-literal', 'binary-file', 'large-file', 'archive-or-document', 'sql-file', 'log-file']);
 
 // ---------- helpers ----------
 
@@ -85,7 +97,11 @@ const report = (where, rule, text) => {
 /** Accents, compatibility forms (full-width letters) and invisible format characters removed. */
 const fold = (s) => s.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\p{Cf}/gu, '');
 
-/** The allow list as committed: from the index when committing, else from HEAD. Private rules are never allowed. */
+/**
+ * The allow list as committed: from the index when committing, else from HEAD. An entry counts only when its rule is
+ * one of ALLOWABLE and its path names at least one folder or file in full; "*" stands for part of one name and never
+ * crosses a "/". Any other entry is ignored, and said to be.
+ */
 function allowList() {
 	const text = (args.includes('--staged') ? tryGit('show', ':.public-guard-allow') : null) ?? tryGit('show', 'HEAD:.public-guard-allow');
 	if (!text) return [];
@@ -96,9 +112,13 @@ function allowList() {
 		.filter((l) => l && !l.startsWith('#'))
 		.map((l) => {
 			const [glob, rule] = l.split(/\s+/);
-			return { re: new RegExp('^' + glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$'), rule };
+			if (!ALLOWABLE.has(rule) || !glob.split('/').some((part) => part && !part.includes('*'))) {
+				console.error(`public guard: the allow entry "${l}" is too wide or names a rule that cannot be allowed, and is ignored.`);
+				return null;
+			}
+			return { re: new RegExp('^' + glob.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '[^/]*') + '$'), rule };
 		})
-		.filter((a) => a.rule && !PRIVATE_RULE.test(a.rule));
+		.filter((a) => a !== null);
 }
 const PRIVATE_RULE = /^private-(pattern-\d+|text)$/;
 const ALLOW = allowList();
@@ -154,12 +174,12 @@ function* pieces(line) {
 	else for (let i = 0; i < line.length; i += CHUNK - 200) yield line.slice(i, i + CHUNK);
 }
 
-function scanText(where, text, { path = '', fingerprints = true } = {}) {
+function scanText(where, text, { path = '', fingerprints = true, skip = [] } = {}) {
 	text.split('\n').forEach((raw, i) => {
 		for (const piece of pieces(raw)) {
 			const variants = [piece, fold(piece)];
 			for (const [rule, re, needle] of LINE_RULES) {
-				if (allowed(path, rule)) continue;
+				if (skip.includes(rule) || allowed(path, rule)) continue;
 				for (const v of variants) {
 					if (needle && !v.includes(needle)) continue;
 					const m = v.match(re);
@@ -186,6 +206,8 @@ function decode(buf) {
 
 function scanFile(where, path, buf) {
 	for (const [rule, re] of PATH_RULES) if (re.test(path) && !allowed(path, rule)) report(where, rule, path);
+	// a file's name is published too; a route called /home/<name>/ is not a home folder
+	scanText(`${where} (its path)`, path, { path, fingerprints: false, skip: ['home-path'] });
 	if (buf.length > MAX_BYTES && !allowed(path, 'large-file')) report(where, 'large-file', `${buf.length} bytes`);
 	const text = decode(buf);
 	if (text == null) {
@@ -242,8 +264,9 @@ if (args.includes('--staged')) {
 	const isRemote = remote && !remote.startsWith('--') && tryGit('remote', 'get-url', remote);
 	const ZERO = /^0+$/;
 	for (const line of readFileSync(0, 'utf8').split('\n').filter(Boolean)) {
-		const [, local, , theirs] = line.split(' ');
+		const [ref, local, theirRef, theirs] = line.split(' ');
 		if (ZERO.test(local)) continue; // a deletion
+		for (const name of new Set([ref, theirRef])) scanText('branch or tag name', name, { fingerprints: false });
 		if (gitText('cat-file', '-t', local).trim() === 'tag') scanTag(local);
 		const known = !ZERO.test(theirs) && !!tryGit('cat-file', '-e', `${theirs}^{commit}`);
 		// what that remote already has is public; anything else, even if another remote has it, is checked

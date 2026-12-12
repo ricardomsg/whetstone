@@ -25,7 +25,7 @@ jobs:
       - name: Public rules on every file, commit identity and message
         run: node cli/guard/public-guard.mjs --all --ci
       - name: Gitleaks on the whole history
-        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.18.4@sha256:75bdb2b2f4db213cde0b8295f13a88d6b333091bbfbf3012a4e083d00d31caba detect --source /repo --redact --no-banner -v
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.18.4@sha256:75bdb2b2f4db213cde0b8295f13a88d6b333091bbfbf3012a4e083d00d31caba detect --source /repo --redact --no-banner
 
   test:
     runs-on: ubuntu-24.04

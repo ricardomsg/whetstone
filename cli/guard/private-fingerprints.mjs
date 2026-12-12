@@ -46,8 +46,8 @@ function strings(v, acc = []) {
 	return acc;
 }
 
-// 1. the database: everything you wrote or that was written about you; seed content is public
-const SKIP_TABLES = new Set(['__drizzle_migrations', 'lexicon', 'rubric', 'auth_session', 'user_settings', 'skill_rating', 'skill_rating_history', 'benchmark_run', 'judge_eval', 'llm_usage', 'card', 'review_log']);
+// 1. the database: everything you wrote or that was written about you, a model's replies included; seed content is public
+const SKIP_TABLES = new Set(['__drizzle_migrations', 'lexicon', 'rubric', 'auth_session', 'user_settings', 'skill_rating', 'skill_rating_history', 'benchmark_run', 'llm_usage', 'card', 'review_log']);
 function newestDb(p) {
 	if (statSync(p).isFile()) return p;
 	const dbs = readdirSync(p)
