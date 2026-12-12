@@ -214,7 +214,7 @@ describe('the notes on disk', () => {
 		const old = fileFeedback({ route: 'coach', title: 'Everyday words', body: 'Choose words from everyday speech,\nnot farm vocabulary.' });
 		fileFeedback({ route: 'coach', title: 'Short', body: '10 minutes a day at most.' });
 		fileFeedback({ route: 'code', title: 'A bug', body: 'The button is broken' });
-		coachNotes();
+		notesForOwner(); // whichever way the notes are first read
 		coachNotes();
 		expect(text('Preferences').match(/Choose words from everyday speech, not farm vocabulary\./g)).toHaveLength(1);
 		expect(text('Preferences')).toContain(': 10 minutes a day at most.');

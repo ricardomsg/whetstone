@@ -1,7 +1,9 @@
 import { fail } from '@sveltejs/kit';
 import { listFeedback, sessionHookSet, setStatus, startSession } from '$lib/server/feedback';
+import { adoptStanding } from '$lib/server/coach/notes';
 
 export const load = () => {
+	adoptStanding();
 	const all = listFeedback();
 	const live = (s: string) => s === 'open' || s === 'started';
 	return {

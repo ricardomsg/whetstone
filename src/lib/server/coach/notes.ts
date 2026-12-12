@@ -62,6 +62,7 @@ function seeded(): string {
 	const dir = root();
 	if (!existsSync(join(dir, 'README.md'))) write(dir, 'README', README);
 	for (const [name, what] of Object.entries(NOTE_FILES)) if (!existsSync(pathOf(dir, name))) write(dir, name, `# ${name}\n\n${what}\n`);
+	adopt(dir);
 	return dir;
 }
 
@@ -89,7 +90,6 @@ export interface Notes {
 export function coachNotes(): Notes | null {
 	try {
 		const dir = seeded();
-		adopt(dir);
 		const days = logDays(dir);
 		return {
 			files: names(dir).map((file) => {
@@ -202,6 +202,15 @@ function adopt(dir: string) {
 		if (r.skipped.length || !text) continue; // no room: it stays where it was, and is tried again when the app next starts
 		if (r.files.Preferences) write(dir, 'Preferences', r.files.Preferences);
 		setStatus(f.id, 'done', "Now in the coach's notes, under Preferences.");
+	}
+}
+
+/** Move any standing note from before into the notes now, so that a page listing feedback shows what is true. Never throws. */
+export function adoptStanding() {
+	try {
+		seeded();
+	} catch {
+		// no folder to move them to: they stay where they are
 	}
 }
 
