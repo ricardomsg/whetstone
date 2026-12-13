@@ -1,71 +1,77 @@
 <script lang="ts">
-	// Small line chart: one y axis, ≤ 2 series, 2px lines, 8px markers where points are sparse,
-	// crosshair tooltip listing every series, legend + end labels for 2 series, table view below.
 	interface Series { name: string; values: (number | null)[] }
 	let { labels, series, yMax = 100, yMin = 0, unit = '', title = '' }: { labels: string[]; series: Series[]; yMax?: number; yMin?: number; unit?: string; title?: string } = $props();
-	const W = 420, H = 170, L = 36, R = 64, T = 10, B = 26;
+	const uid = $props.id();
 	const colors = ['var(--series-1)', 'var(--series-2)'];
-	const x = (i: number) => L + (labels.length <= 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (labels.length - 1));
+	const H = 180, L = 42, R = 22, T = 12, B = 27;
+	let width = $state(400);
+	const W = $derived(Math.max(200, width));
+	const x = (i: number) => L + (labels.length <= 1 ? .5 : i / (labels.length - 1)) * (W - L - R);
 	const y = (v: number) => T + (1 - (v - yMin) / (yMax - yMin || 1)) * (H - T - B);
-	function path(vals: (number | null)[]) {
-		let d = '', pen = false;
-		vals.forEach((v, i) => {
-			if (v == null) { pen = false; return; }
-			d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
-			pen = true;
-		});
-		return d;
-	}
 	const ticks = $derived([yMin, (yMin + yMax) / 2, yMax]);
-	const sparse = $derived(series.map((s) => s.values.filter((v) => v != null).length <= 20));
+	const intervals = $derived(Math.min(labels.length - 1, Math.max(1, Math.floor((W - L - R) / 68))));
+	const fmt = (v: number | null) => v == null ? '—' : `${Math.round(v * 10) / 10}${unit}`;
 	let hover = $state<number | null>(null);
-	let box: HTMLDivElement;
 	function move(e: PointerEvent) {
 		const r = (e.currentTarget as SVGElement).getBoundingClientRect();
-		const px = ((e.clientX - r.left) / r.width) * W;
-		let best = 0, bd = Infinity;
-		labels.forEach((_, i) => { const d = Math.abs(x(i) - px); if (d < bd) { bd = d; best = i; } });
-		hover = best;
+		const frac = ((e.clientX - r.left) / r.width * W - L) / (W - L - R);
+		hover = Math.round(Math.min(1, Math.max(0, frac)) * (labels.length - 1));
 	}
-	const lastIdx = (vals: (number | null)[]) => { for (let i = vals.length - 1; i >= 0; i--) if (vals[i] != null) return i; return -1; };
-	const fmt = (v: number | null) => (v == null ? '—' : `${Math.round(v * 10) / 10}${unit}`);
-	const every = $derived(Math.max(1, Math.ceil(labels.length / 5)));
-	// Drop the second end label when it would sit on top of the first; the legend still names both.
-	const labelClash = $derived.by(() => {
-		if (series.length < 2) return false;
-		const [a, b] = series.map((s) => { const i = lastIdx(s.values); return i < 0 ? null : y(s.values[i]!); });
-		return a != null && b != null && Math.abs(a - b) < 16;
-	});
+	// Close each area at its own baseline. Never draw across missing days.
+	function segments(values: (number | null)[]) {
+		const runs: { x: number; y: number; i: number }[][] = [];
+		values.forEach((v, i) => {
+			if (v == null) return;
+			if (values[i - 1] == null) runs.push([]);
+			runs.at(-1)!.push({ x: x(i), y: y(v), i });
+		});
+		return runs;
+	}
 </script>
 
-<div class="viz" bind:this={box}>
+<div class="viz" bind:clientWidth={width}>
 	{#if series.length > 1}
-		<div class="legend">{#each series as s, k}<span><span class="key" style="background:{colors[k]}"></span>{s.name}</span>{/each}</div>
+		<div class="legend">{#each series as s, k}<span><i style:color={colors[k]} class:dashed={k === 1}></i>{s.name}</span>{/each}</div>
 	{/if}
-	<svg viewBox="0 0 {W} {H}" role="img" aria-label={title} onpointermove={move} onpointerleave={() => (hover = null)}>
+	<svg viewBox="0 0 {W} {H}" role="img" aria-label={title} onpointermove={move} onpointerdown={move} onpointerleave={() => hover = null}>
+		<defs>
+			<linearGradient id={uid} x2="0" y2="1">
+				<stop stop-color={colors[0]} stop-opacity=".19" />
+				<stop offset="1" stop-color={colors[0]} stop-opacity=".01" />
+			</linearGradient>
+		</defs>
 		{#each ticks as t}
-			<line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--grid)" stroke-width="1" />
-			<text x={L - 6} y={y(t) + 4} text-anchor="end" font-size="13" fill="var(--axis)">{Math.round(t)}{unit}</text>
+			<line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--grid)" stroke-dasharray={t === yMin ? undefined : '3 4'} />
+			<text x={L - 7} y={y(t) + 4} text-anchor="end">{fmt(t)}</text>
 		{/each}
-		{#each labels as l, i}
-			{#if i === labels.length - 1 || (i % every === 0 && labels.length - 1 - i >= Math.ceil(every / 2))}<text x={x(i)} y={H - 6} text-anchor="middle" font-size="13" fill="var(--axis)">{l}</text>{/if}
+		{#each Array.from({ length: intervals + 1 }) as _, n}
+			{@const i = intervals ? Math.round(n * (labels.length - 1) / intervals) : 0}
+			<text x={x(i)} y={H - 5} text-anchor="middle">{labels[i]}</text>
 		{/each}
 		{#each series as s, k}
-			<path d={path(s.values)} fill="none" stroke={colors[k]} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
-			{#if sparse[k]}
-				{#each s.values as v, i}{#if v != null}<circle cx={x(i)} cy={y(v)} r="4" fill={colors[k]} stroke="var(--panel)" stroke-width="2" />{/if}{/each}
-			{/if}
-			{#if series.length > 1 && lastIdx(s.values) >= 0 && (k === 0 || !labelClash)}
-				<text x={x(lastIdx(s.values)) + 8} y={y(s.values[lastIdx(s.values)]!) + 4} font-size="13" fill="var(--text)">{s.name}</text>
-			{/if}
+			{#each segments(s.values) as points}
+				{@const d = 'M' + points.map(p => p.x + ',' + p.y).join('L')}
+				{#if series.length === 1}
+					<path d="{d} V{H-B} H{points[0].x}Z" fill="url(#{uid})" />
+				{/if}
+				<path {d} fill="none" stroke={colors[k]} stroke-width="2.4" stroke-dasharray={k ? '6 4' : undefined} stroke-linejoin="round" />
+				{#each points as p, j}
+					{#if labels.length <= 14 || !j || j === points.length - 1 || hover === p.i}
+						{#if k}
+							<rect x={p.x - 3.5} y={p.y - 3.5} width="7" height="7" fill={colors[k]} stroke="var(--panel)"/>
+						{:else}
+							<circle cx={p.x} cy={p.y} r={j === points.length - 1 ? 4.5 : 3.5} fill={colors[k]} stroke="var(--panel)" stroke-width="1.5" />
+						{/if}
+					{/if}
+				{/each}
+			{/each}
 		{/each}
-		{#if hover != null}<line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="var(--axis)" stroke-width="1" />{/if}
-		<rect x={L} y={T} width={W - L - R} height={H - T - B} fill="transparent" />
+		{#if hover != null}<line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="var(--axis)" />{/if}
 	</svg>
-	{#if hover != null}
-		<div class="tip" style="left:{Math.min(70, (x(hover) / W) * 100)}%;top:0">
+	{#if hover != null && labels[hover]}
+		<div class="tip" style:left={`clamp(0px, ${x(hover) - 90}px, 100% - 180px)`}>
 			<div class="muted">{labels[hover]}</div>
-			{#each series as s, k}<div><span class="key" style="background:{colors[k]}"></span><b>{fmt(s.values[hover])}</b> <span class="muted">{s.name}</span></div>{/each}
+			{#each series as s, k}<div><i style:color={colors[k]} class:dashed={k === 1}></i><b>{fmt(s.values[hover])}</b> {s.name}</div>{/each}
 		</div>
 	{/if}
 	<details><summary class="muted small">Table</summary>
@@ -74,3 +80,14 @@
 		</table>
 	</details>
 </div>
+
+<style>
+	.viz { margin-top: 18px; }
+	text { font: 12px var(--mono); fill: var(--axis); }
+	svg { touch-action: pan-y; cursor: crosshair; }
+	i { display: inline-block; vertical-align: middle; margin-right: 6px; border-top: 2px solid; width: 18px; }
+	i.dashed { border-top-style: dashed; }
+	.legend { flex-wrap: wrap; margin-bottom: 12px; }
+	.tip { top: 0; width: 180px; box-shadow: var(--shadow); }
+	details { margin-top: 8px; }
+</style>
