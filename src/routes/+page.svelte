@@ -7,7 +7,6 @@
 	import Bookmark from '@lucide/svelte/icons/bookmark';
 	import Sun from '@lucide/svelte/icons/sun';
 	import MessagesSquare from '@lucide/svelte/icons/messages-square';
-	
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Sliders from '@lucide/svelte/icons/sliders-horizontal';
 	import Clock from '@lucide/svelte/icons/clock-3';
@@ -56,7 +55,7 @@
 		<Edge total={totalUnits} done={doneUnits} />
 		<div class="row actions">
 			{#if next}
-				<a class="btn primary" href={link(next)} aria-label="{doneUnits ? 'Continue' : 'Start'}: {EXERCISES[next.exercise].title}">{doneUnits ? 'Continue' : 'Start session'} <ArrowRight size={18}/></a>
+				<a class="btn primary" href={link(next)} aria-label="{doneUnits ? 'Continue' : 'Start session'}: {EXERCISES[next.exercise].title}">{doneUnits ? 'Continue' : 'Start session'} <ArrowRight size={18}/></a>
 			{/if}
 			<a class="btn ghost" href="/today"><Sliders size={16}/> Adjust</a>
 		</div>
@@ -78,6 +77,11 @@
 		{#each capture as c}
 			<a href={c.h}><c.i size={19} /><span><b>{c.t}</b><span class="tiny muted">{c.s}</span></span><ChevronRight size={16} /></a>
 		{/each}
+		<details class="small muted">
+			<summary>When to capture</summary>
+			<p><b>Before a work break</b> · Choose your task, then tap Note. Save where you stopped and the next concrete action. When you return, open the session’s Notes.</p>
+			<p><b>When a word won’t come</b> · Write the meaning you were reaching for while it is still fresh. One sentence is enough. Come back to the <a href="/tot">log</a> to resolve it and practise it later.</p>
+		</details>
 		{#if data.due || data.inbox || data.openTots}
 			<div class="pending small">
 				{#if data.due}<a href="/x/b2">{data.due} {data.due === 1 ? 'card' : 'cards'} due</a>{/if}
@@ -92,8 +96,8 @@
 	<div class="row" style="margin-top:26px"><h2 style="margin:0">Skills</h2><span class="spacer"></span><a class="small" href="/dashboard">Progress</a></div>
 	<div class="skills">
 		{#each skills as s}
-			<a class="panel tight skill" href="/dashboard">
-				<div class="tiny muted">{s.label}</div>
+			<a class="panel tight skill" style:--series-1={`var(--c-${s.dim})`} href="/dashboard">
+				<div class="small muted">{s.label}</div>
 				<div class="row nowrap" style="justify-content:space-between;align-items:flex-end">
 					<div><span class="v num">{s.r7 != null ? Math.round(s.r7) : '—'}</span><span class="tiny faint" style="margin-left:5px">7-day</span></div>
 					<Spark values={s.spark} />
@@ -125,7 +129,7 @@
 	.hero { position: relative; isolation: isolate; overflow: hidden; background: light-dark(#e8e7de, #292e30); border-radius: var(--radius); }
 	.art { position: absolute; z-index: -1; width: min(55%, 550px); right: 0; top: 50%; transform: translateY(-50%); }
 	.session { width: 52%; max-width: 500px; padding: clamp(24px, 4cqi, 46px); --track: light-dark(#c6c7bf, #52595a); }
-	.session h2 { font-size: clamp(2rem, 4.7cqi, 3.35rem); margin: 18px 0; letter-spacing: -.045em; }
+	.session h2 { font-size: clamp(2rem, 4.7cqi, 3.35rem); margin: 18px 0; letter-spacing: -.032em; }
 	.session .small { color: var(--muted); font-weight: 540; gap: 8px; }
 	.sep { height: 3px; width: 3px; border-radius: 50%; background: currentColor; margin: 0 3px; }
 	.actions { margin-top: 30px; gap: 8px; }
@@ -134,7 +138,7 @@
 	.columns { margin-top: 38px; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 5cqi; }
 	h2 { margin: 0; }
 	.columns .heading { margin-bottom: 14px; }
-	.heading a { display: flex; align-items: center; gap: 6px; font-weight: 570; }
+	.heading a { min-height: 32px; display: flex; align-items: center; gap: 6px; font-weight: 570; }
 	.capture h2 { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 	.capture > a, .nudges a { display: flex; align-items: center; gap: 14px; color: var(--text); padding-block: 13px; border-bottom: 1px solid var(--line-soft); }
 	.columns a:hover b, .columns a:hover :global(svg:first-child) { color: var(--accent); }
@@ -145,17 +149,18 @@
 	.nudges { margin-top: 24px; padding-inline: 18px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--radius); }
 	.nudges a:last-child { border: 0; }
 	.nudges :global(svg:first-child) { color: var(--accent); }
+	details { margin-top: 6px; }
 	.pending { display: grid; gap: 8px; margin-top: 16px; }
 	@container (max-width: 740px) {
 		.columns { grid-template-columns: 1fr; gap: 26px; margin-top: 26px; }
 		.session { width: 62%; }
-		.art { right: -9%; }
+		.art { right: -9%; top: 0; transform: none; }
 		.actions .primary { padding-inline: 14px; gap: 8px; }
 		.actions .ghost { padding-inline: 6px; }
 	}
 	@container (max-width: 540px) {
 		.session { width: 100%; padding: 20px 16px 16px; }
-		.art { width: min(55%, 220px); right: -8%; top: -4px; transform: none; }
+		.art { width: min(55%, 220px); right: -5%; top: 0; }
 		.session h2 { max-width: 7ch; font-size: 2rem; line-height: .96; margin: 10px 0 20px; }
 		.session .small { font-size: .8rem; gap: 4px; }
 		.actions { margin-top: 16px; }
@@ -165,10 +170,10 @@
 		.nudges a { gap: 10px; }
 	}
 	@container (max-width: 350px) {
-		.art { top: 16px; }
+		.art { top: 16px; right: -8%; }
 		.actions :is(.primary, .ghost) { padding-inline: 5px; font-size: .88rem; }
 	}
-	.skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--gap); margin-top: 12px; }
+	.skills { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 228px), 1fr)); gap: var(--gap); margin-top: 12px; }
 	.skill { margin: 0; color: var(--text); }
 	.skill:hover { color: var(--text); border-color: var(--line); }
 	.skill .v { font-size: 1.6rem; font-weight: 720; letter-spacing: -0.02em; }

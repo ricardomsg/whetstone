@@ -18,14 +18,14 @@
 	<p class="muted small">{COUNT[games.length] ?? games.length} games you can play straight away, in English or European Portuguese.{#each Object.values(PAUSED) as note}<span class="pause">{note}</span>{/each}</p>
 	<div class="games">
 		{#each games as game}
-			<article class="game" style:--ink={`var(--c-${game.skill})`}>
+			<article class="game" style:--ink={game.colour}>
 				<div class="art"><img src={game.illustration} alt="" width="200" height="160" /></div>
 				<div class="game-copy"><span class="eyebrow">{game.skillName}</span><h3>{game.title}</h3><p>{game.short}</p></div>
 				<div class="langs">
 					{#each (game.langLabels ? [['pt-PT', game.langLabels['pt-PT']], ['en', game.langLabels.en]] : [['en', 'English'], ['pt-PT', 'Português']]) as [lang, name]}
 						{@const coverage = cov(game.code, lang)}
-						<a class="lang" href="{game.href}?lang={lang}" aria-label="Play {game.title} in {name}">
-							<span class="row nowrap"><b>{name}</b><ChevronRight size={14} /></span>
+						<a class="lang" href="{game.href}?lang={lang}">
+							<span class="sr-only">Play {game.title} in </span><span class="row nowrap"><b>{name}</b><ChevronRight size={14} /></span>
 							{#if coverage}<span class="tiny muted num">{coverage.seen} / {coverage.total} seen</span>{/if}
 						</a>
 					{/each}
@@ -114,10 +114,11 @@
 	.settings-link { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--text); padding: 14px 0; margin-top: 20px; border-top: 1px solid var(--line); }
 	.settings-link span { flex: 1; }
 	@container (min-width: 795px) {
-		.game:has(.setup) .langs { margin-top: auto; }
-		.game-copy { flex: none; }
-		.langs { flex: 1; }
-		.lang { display: flex; flex-direction: column; justify-content: center; }
+		.game { display: grid; grid-template-rows: subgrid; grid-row: span 4; gap: 0; }
+		.langs:last-child { grid-row: span 2; }
+		.lang { padding: 16px; }
+		.langs:last-child .lang { display: flex; flex-direction: column; justify-content: center; }
+		.lang .row { margin-bottom: 4px; }
 	}
 	@container (max-width: 794px) {
 		.games { grid-template-columns: 1fr; }

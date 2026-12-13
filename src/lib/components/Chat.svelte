@@ -193,10 +193,10 @@
 
 <svelte:window onkeydown={shortcut} />
 
-<button bind:this={trigger} class="fab" aria-expanded={open} onclick={() => toggle()} aria-label="Open the chat with your coach" title="Talk to your coach (Alt+Shift+C)">
-		<MessageCircle size={20} /> Coach
-		{#if unread}<i class="dot" aria-label="New answer"></i>{/if}
-	</button>
+<button bind:this={trigger} class="fab" aria-expanded={open} onclick={() => toggle()} aria-label={open ? 'Close the chat with your coach' : unread ? 'Open the chat with your coach, new answer' : 'Open the chat with your coach'} title="Talk to your coach (Alt+Shift+C)">
+	<MessageCircle size={20} /> Coach
+	{#if unread}<i class="dot" aria-hidden="true"></i>{/if}
+</button>
 {#if open}
 	<aside class="chat" bind:this={panel} aria-label="Chat with your coach">
 		<header>
@@ -204,8 +204,8 @@
 				<button class="ghost" onclick={() => toggle(false)} aria-label="Close the chat"><X size={20} /></button>
 			</div>
 			<div class="row links">
-			<a class="small" href="/notes" onclick={() => toggle(false)}>My notes on you</a>
-			<a class="small" href="/feedback" onclick={() => toggle(false)}>What I filed</a>
+				<a class="small" href="/notes" onclick={() => toggle(false)}>My notes on you</a>
+				<a class="small" href="/feedback" onclick={() => toggle(false)}>What I filed</a>
 			</div>
 		</header>
 		<div class="list" bind:this={list} aria-live="polite">
@@ -299,7 +299,6 @@
 		:global(html.chat-open body) { padding-right: 394px; }
 	}
 	@media (max-width: 1099px) {
-		.chat { box-shadow: 0 0 0 100vmax #10121466; }
 		:global(html.chat-open) { overflow: hidden; }
 		:global(html.chat-open .workspace), :global(html.chat-open nav > :not(.chat)), :global(html.chat-open header:not(.chat header)) { visibility: hidden; }
 		.chat { width: 100vw; border: 0; }

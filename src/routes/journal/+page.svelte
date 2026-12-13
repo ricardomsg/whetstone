@@ -306,9 +306,17 @@
 	<div class="ed" class:with-help={help.open}>
 		<div class="ed-main">
 			<div class="bar-top row nowrap">
-				<a class="btn ghost sm" href={data.older ? href(data.older.id) : undefined} aria-disabled={!data.older} aria-label="Older entry"><ChevronLeft size={18} /></a>
+				{#if data.older}
+					<a class="btn ghost sm" href={href(data.older.id)} aria-label="Older entry"><ChevronLeft size={18} /></a>
+				{:else}
+					<button class="ghost sm" disabled aria-label="Older entry"><ChevronLeft size={18} /></button>
+				{/if}
 				<h2>{dayName(data.entry.day)}</h2>
-				<a class="btn ghost sm" href={data.newer ? href(data.newer.id) : data.isToday ? undefined : href(data.today)} aria-disabled={!data.newer && data.isToday} aria-label="Newer entry"><ChevronRight size={18} /></a>
+				{#if data.newer || !data.isToday}
+					<a class="btn ghost sm" href={href(data.newer?.id ?? data.today)} aria-label="Newer entry"><ChevronRight size={18} /></a>
+				{:else}
+					<button class="ghost sm" disabled aria-label="Newer entry"><ChevronRight size={18} /></button>
+				{/if}
 			</div>
 			{#if data.entry.editable}
 				<div class="tools row">
@@ -390,8 +398,8 @@
 <style>
 	.ed-main { background: var(--panel); padding: 18px clamp(14px, 5cqi, 68px) 32px; border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
 	.bar-top { justify-content: space-between; border-bottom: 1px solid var(--line-soft); padding-bottom: 10px; }
-	.bar-top a { width: 44px; min-height: 44px; padding: 0; }
-	.bar-top a[aria-disabled='true'] { pointer-events: none; }
+	.bar-top :is(a, button) { width: 44px; min-height: 44px; padding: 0; }
+	.bar-top button:disabled { background: none; border-color: transparent; opacity: .5; }
 	h2 { margin: 4px 0 0; text-align: center; }
 	.tools button { padding-inline: 8px; color: var(--accent); }
 	.tools .num { font-family: var(--mono); }
@@ -416,7 +424,9 @@
 	}
 	/* Wide screens: the help panel is a second column beside the page. Narrower: a sheet over the bottom of the screen. */
 	.help { position: fixed; z-index: 20; left: 8px; right: 8px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px); max-height: 50vh; overflow: auto; margin: 0; }
-	@media (min-width: 861px) { .help { bottom: 12px; max-width: 640px; margin: 0 auto; } }
+	@media (min-width: 861px) { .help { bottom: 12px; left: calc(var(--rail) + 10px); max-width: 640px; margin: 0 auto; }
+		:global(.chat-open) .help { right: 410px; }
+	}
 	@container (min-width: 840px) {
 		.ed.with-help { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
 		.help { position: sticky; top: 72px; left: auto; right: auto; bottom: auto; max-width: none; max-height: min(70vh, 640px); }

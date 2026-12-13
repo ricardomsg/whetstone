@@ -17,7 +17,7 @@
 		catch (e) { message = String(e); } finally { busy = false; }
 	}
 </script>
-<a class="btn ghost sm" href="/threads">Conversations</a>
+<a class="back" href="/threads">← Conversations</a>
 <h1>{setup.exercise === 'C2' ? 'Delayed recall' : 'Re-entry drill'}</h1>
 <Guidance code={setup.exercise} />
 {#if !drill}

@@ -13,12 +13,13 @@
 	const dayName = (d: string) => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 </script>
 
+<a class="back" href="/journal">← Journal</a>
 <h1>Report</h1>
 {#if !data.available}
 	<p class="flash warn">The journal folder is not mounted.</p>
 {:else}
 	<p class="muted">Say which entries to read and what you want looked at. The report is written into your journal folder under <code>Whetstone/Reports</code>.</p>
-	<form method="POST" onsubmit={() => (busy = true)}>
+	<form class="panel" method="POST" onsubmit={() => (busy = true)}>
 		<label for="notes">What should it read, and what do you want looked at?</label>
 		<textarea id="notes" name="notes" rows="4" bind:value={notes} placeholder="e.g. All my October entries. I keep using the same connectors; give me other ways to open a sentence."></textarea>
 		<p class="tiny faint">Name the entries in your own words: a day, "last week", "October", "my voice journals from September", "my last five entries". Or pick them yourself below; a pick wins over what you wrote.</p>

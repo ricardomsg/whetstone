@@ -20,7 +20,7 @@
 	}
 </script>
 
-<a class="btn ghost sm" href="/threads">Conversations</a>
+<a class="back" href="/threads">← Conversations</a>
 <h1>Conversation recap</h1>
 <Guidance code="C1" />
 <form class="panel" onsubmit={save}>

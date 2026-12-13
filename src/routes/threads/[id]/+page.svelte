@@ -25,7 +25,7 @@
 		} catch (e) { message = String(e); } finally { busy = false; }
 	}
 </script>
-<a class="btn ghost sm" href="/threads">Conversations</a>
+<a class="back" href="/threads">← Conversations</a>
 <h1>{data.thread.status === 'draft' ? 'Check the key points' : 'Conversation recap'}</h1>
 <div class="panel"><div class="eyebrow">Your recap · {new Date(data.thread.capturedAt).toLocaleDateString('en-GB')}</div><p style="white-space:pre-wrap">{data.thread.recap}</p></div>
 {#if data.thread.status === 'archived'}

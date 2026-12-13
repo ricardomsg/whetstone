@@ -14,7 +14,7 @@
 		{#if m.kind === 'game'}<img src={m.illustration} alt="" width="76" height="62" />{/if}
 		<div class="spacer">
 			{#if m.skillName || lang}
-				<div class="eyebrow" style:color={`var(--c-${m.skill})`}>{[m.skillName, langLabel(lang)].filter(Boolean).join(' · ')}</div>
+				<div class="eyebrow" style:color={m.kind === 'game' ? m.colour : `var(--c-${m.skill})`}>{[m.skillName, langLabel(lang)].filter(Boolean).join(' · ')}</div>
 			{/if}
 			<h1>{m.title}</h1>
 		</div>
@@ -41,7 +41,8 @@
 	.info[aria-expanded=true] { color: var(--accent); }
 	.progress { margin-top: 14px; }
 	@container (max-width: 530px) {
-		header { margin-bottom: 14px; }
+		header { margin-bottom: 12px; }
+		p { font-size: .82rem; margin-bottom: 0; }
 		img { display: none; }
 		h1 { font-size: 1.84rem; }
 		.progress { margin-top: 8px; }

@@ -28,7 +28,7 @@
 <div class="grid2 charts">
 	{#each dimsWithData as k}
 		{@const recent = data.trends[k].findLast(p => p.r7 != null)}
-		<section class="panel">
+		<section class="panel" style:--series-1={`var(--c-${k}, var(--accent))`}>
 			<div class="row"><b class="spacer">{data.dims[k]}</b>
 				{#if recent}<span class="tiny muted">Latest · {d(recent.date)}</span><strong class="num">{Math.round(recent.r7!)}</strong>{/if}
 			</div>
@@ -107,8 +107,15 @@
 	.summary a { margin-left: auto; }
 	h2 span { font: 450 var(--small) var(--font); letter-spacing: 0; margin-left: 10px; }
 	.charts { align-items: start; }
+	.charts .panel:only-child { grid-column: 1 / -1; }
+	@container (min-width: 1000px) {
+		.charts:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+		.charts:has(> :nth-child(3):last-child) .panel { padding-inline: 18px; }
+		.charts:has(> :nth-child(3):last-child) .panel .row { display: grid; grid-template-columns: 1fr auto; gap: 4px; }
+		.charts:has(> :nth-child(3):last-child) .panel strong { grid-column: 2; grid-row: 1/3; }
+	}
 	.charts .panel { margin: 0; padding-block: 20px 10px; }
-	.charts strong { font: 510 2.4rem/1 var(--serif); color: var(--accent); }
+	.charts strong { font: 510 2.4rem/1 var(--serif); color: var(--series-1); }
 	.charts h2 { font-size: 1.4rem; }
 	.tiles { margin-bottom: 32px; }
 	.tile { background: none; border: none; padding: 10px 0; border-top: 2px solid var(--line); border-radius: 0; }
@@ -126,6 +133,10 @@
 		.results tr { display: grid; grid-template-columns: 1fr 1fr; margin-top: 16px; }
 		.results td { padding-inline: 0; }
 		.results td::before { content: attr(data-label); display: block; color: var(--muted); font-size: var(--tiny); }
+	}
+	@container (max-width: 380px) {
+		.charts .panel .row { display: grid; grid-template-columns: 1fr auto; gap: 4px; }
+		.charts .panel strong { grid-column: 2; grid-row: 1/3; }
 	}
 	@container (max-width: 520px) {
 		.range { width: 100%; }

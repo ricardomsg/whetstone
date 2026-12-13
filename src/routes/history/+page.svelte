@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { EXERCISES, langLabel } from '$lib/content/exercises';
 	import Ico from '$lib/components/Ico.svelte';
@@ -27,18 +28,17 @@
 	const tot = $derived(Object.fromEntries(data.totals.map((t) => [t.exercise, t])));
 	const tone = (s: number | null) => (s == null ? '' : s >= 80 ? 'good' : s >= 50 ? 'warn' : 'bad');
 	const cov = $derived(data.coverage.filter((c) => ['A1', 'A2', 'A4', 'A8'].includes(c.exercise)));
-	import { goto } from '$app/navigation';
 	let width = $state(0);
 	const wide = $derived(width > 910);
 </script>
 
 
-<div class="heading">
+<div class="heading" bind:clientWidth={width}>
 	<div><div class="eyebrow">Review</div><h1>History</h1></div>
 	<a href="/dashboard" class="btn">Progress <ChevronRight size={16}/></a>
 </div>
 <p class="muted">Everything you have practised, with what you answered and how it scored.</p>
-<div class="layout" bind:clientWidth={width}>
+<div class="layout">
 	<details class="panel roster" open={wide}>
 		<summary>Roster covered</summary>
 		<p class="small muted">Items you have seen do not come back until you have been through the rest.</p>

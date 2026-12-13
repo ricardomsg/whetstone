@@ -124,7 +124,7 @@ whetstone/
   src/
     routes/                    home, today, train (/drills), drills (/x/[exercise]), capture, tot, words,
                                sessions, history, dashboard, benchmark, checkin, settings, login, api
-    lib/components/            drill header, score ring, hint ladder parts, feedback card, charts, sparkline
+    lib/components/            drill header, score bar, hint ladder parts, feedback card, charts, sparkline
     lib/content/               guidance texts and exercise metadata (names, skills, icons)
     lib/core/                  pure, tested logic: text matching, scoring, FSRS mapping, Glicko-2,
                                fluency clusters, item rotation
@@ -144,18 +144,24 @@ whetstone/
   Dockerfile, docker-compose.yml, docker-compose.override.example.yml
 ```
 
+## Navigation and appearance
+
+The desktop sidebar groups practice, saved material and review. On narrow screens the bottom bar keeps Home, Train, Words and Coach visible. More opens the remaining destinations in a modal sheet. Login has no application navigation.
+
+The browser chooses a light or dark palette through CSS `color-scheme`. A script before the first stylesheet applies a saved Light or Dark preference from `ws-theme` in local storage. System leaves the choice to the browser. The colour pairs also drive the charts. A line break in a trend indicates missing data, and the table gives the underlying values.
+
 ## Game identity and catalogue
 
 Implemented 2026-10-04, with Translate it added 2026-10-09. Train separates the standalone games from tools and practice that use saved content. A completed or scored activity is not necessarily a game.
 
 | Game | Pitch | Colour | Illustration |
 |---|---|---|---|
-| Definition → word | Read the meaning. Find the missing word. | Amber | A magnifying glass over a word card |
-| Word Rush | One category or letter. How many words in 60 seconds? | Coral | Letter tiles beside a stopwatch |
-| Synonym ladder | Find five alternatives. Pick the most precise. | Violet | Word choices ascending steps |
-| Translate it | The English word came. Find the Portuguese one, fast. | Blue | Two speech cards joined by an arrow |
+| Definition → word | Read the meaning. Find the missing word. | Copper | A cut facet on a stone |
+| Word Rush | One category or letter. How many words in 60 seconds? | Steel blue | Three strokes across a dial |
+| Synonym ladder | Find five alternatives. Pick the most precise. | Violet | Stacked facets |
+| Translate it | The English word came. Find the Portuguese one, fast. | Teal | Two opposing facets |
 
-Each game uses its name, pitch, colour and SVG illustration on the Train card and drill header. The card shows the trained skill and English and European Portuguese entry links; Translate it labels its two links by direction, English → Português first. Definition → word also links to a setup screen to read the definition in one language and answer in one or both. Metadata in `src/lib/content/exercises.ts` distinguishes games from other activities; Train selects only entries marked as games. Colour supports recognition alongside text and illustration.
+Each game uses its name, pitch and colour on the Train card and drill header. The card and wider drill headers also show the SVG illustration. The card shows the trained skill and English and European Portuguese entry links; Translate it labels its two links by direction, English → Português first. Definition → word also links to a setup screen to read the definition in one language and answer in one or both. Metadata in `src/lib/content/exercises.ts` distinguishes games from other activities; Train selects only entries marked as games. Colour supports recognition alongside text and illustration.
 
 ### Tools and practice
 
@@ -191,7 +197,7 @@ For A5, use unseen concepts and a listener or blind guesser that receives no tar
 
 ### Daily tool focus
 
-Resume note and the tip-of-the-tongue log are the first tools to use regularly. Home keeps two prompts below the daily training plan. Before a work break, choose the intended work session and save where work stopped and the next concrete action. On return, open that session's Notes. When a word will not come, capture its intended meaning even if the word is still unknown. These prompts stay visible after use and across days. The smaller capture row lists the remaining tools without duplicating these two.
+Resume note and the tip-of-the-tongue log are the first tools to use regularly. Home puts both at the top of Quick capture. Before a work break, choose the intended work session and save where work stopped and the next concrete action. On return, open that session's Notes. When a word will not come, capture its intended meaning even if the word is still unknown. These prompts stay visible after use and across days. New word, Recap and Missing in Portuguese follow them. Check-in sits with the session plan.
 
 [Leroy and Glomb, 2018](https://experts.umn.edu/en/publications/tasks-interrupted-how-anticipating-time-pressure-on-resumption-of/) report four studies supporting a brief ready-to-resume plan to reduce attention residue and protect performance on interrupting work when return time pressure is anticipated. That is evidence for planning at suspension. It is not direct evidence for Whetstone's AI grading or recall-before-reveal step.
 

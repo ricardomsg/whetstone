@@ -15,7 +15,7 @@ Use the sidebar on a computer. On a phone, the bottom bar puts Home, Train, Word
 3. **Capture as life happens.**
    - **A word on the tip of your tongue:** the "Tip of my tongue" link, or `ww tot "the meaning"`. Only the meaning is required. If you have not found it yet, the app offers sound hints before any suggestion.
    - **A new word while reading:** share the text to Whetstone from any Android app, or use "New word". Check the enrichment and confirm; it becomes a review card.
-   - **Leaving a Claude Code session:** `ww note` in that session's directory, or "Resume note" on the Sessions page.
+   - **Leaving a Claude Code session:** `ww note` in that session's directory, or choose Note beside the task on the Sessions page.
 4. **Coming back to a session.** `ww resume` prints the link, or open it from Sessions. You recall first, then see the note. Press "Back in flow" once you are working again. `ww resume off` or the switch on the Sessions page turns the drill off; the note is then shown straight away.
 5. **Benchmark.** Take the first one in week one, then every four weeks. About 15 minutes, one language at a time.
 6. **At night, the journal, if you enabled it.** The Journal tab opens tonight's entry; see [Journal](#journal).
@@ -74,7 +74,7 @@ Added 2026-12-02. Choose Coach in the sidebar or bottom bar to open the chat on 
 
 ## Added 2026-09-25
 
-- **History.** Every attempt is listed on the History tab, by day, filterable by drill and language, with what you were given, what you answered, the score and the judge's reasons. The roster bars show how much of each drill's items you have seen.
+- **History.** Every attempt is listed on the History tab, by day, filterable by drill and language, with what you were given, what you answered, the score and the judge's reasons. Open Roster covered on a phone to see how much of each drill you have seen. On a computer the roster sits beside the list.
 - **No repeats until the roster is used up.** Definition, fluency and synonym items you have seen do not come back while unseen ones remain; then the ones seen longest ago return first, never within 14 days (7 for fluency prompts) unless nothing else is left. Review cards keep their own spaced schedule. A fluency prompt you skip before starting goes back into the roster.
 - **Alternatives to learn from.** After each synonym ladder, a list of good and tempting-but-wrong alternatives with the nuance of each, and the best one for the sentence. Generated once per sentence and kept; past attempts have a button for it.
 - **A new look.** Bottom tab bar on the phone, a home screen built around today's session, and drill screens with a visible hint ladder, a numeric grade and a score bar.
@@ -157,9 +157,9 @@ Other activities appear under Tools & practice, grouped into Your vocabulary, Yo
 
 ## Daily tool prompts
 
-Added 2026-10-05. Home keeps two prompts below today's training plan:
+Added 2026-10-05. Home puts two prompts first in Quick capture.
 
-- **Before a work break: Resume note.** Choose a work session, tap Note, and save where you stopped and the next concrete action. When you return, open the session and choose Notes to read it directly. The Home link asks you to choose the session rather than assuming which task you mean. If there is no session for the task, create one from the Sessions page.
-- **When a word won't come: Tip-of-the-tongue log.** Capture the meaning you were reaching for. The word can remain unresolved; the log lets you return to it later.
+- **Resume note.** Before a work break, choose a work session, tap Note, and save where you stopped and the next concrete action. When you return, open the session and choose Notes to read it directly. The Home link asks you to choose the session rather than assuming which task you mean. If there is no session for the task, create one from the Sessions page.
+- **Tip of my tongue.** Capture the meaning you were reaching for. The word can remain unresolved; the log lets you return to it later.
 
-Both prompts stay visible across visits and after use. The Other tools row holds New word, Recap and Check-in. Bookmark the intended session's note page and the missing-word capture page for access while working elsewhere. These are in-app cues, not scheduled notifications.
+Both prompts stay visible across visits and after use. Quick capture also holds New word, Recap and Missing in Portuguese. Check-in is below the plan. Bookmark the intended session's note page and the missing-word capture page for access while working elsewhere. These are in-app cues, not scheduled notifications.

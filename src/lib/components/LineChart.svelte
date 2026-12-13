@@ -29,7 +29,9 @@
 	}
 </script>
 
-<div class="viz" bind:clientWidth={width}>
+<div class="viz">
+	<!-- Measure a fixed-height sibling so changing the SVG size cannot resize the observed element. -->
+	<div bind:clientWidth={width}></div>
 	{#if series.length > 1}
 		<div class="legend">{#each series as s, k}<span><i style:color={colors[k]} class:dashed={k === 1}></i>{s.name}</span>{/each}</div>
 	{/if}

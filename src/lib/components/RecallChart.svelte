@@ -6,7 +6,9 @@
 	const y = (score: number) => 165 - score * 1.4;
 </script>
 
-<div class="viz" bind:clientWidth={width}>
+<div class="viz">
+	<!-- Measure a fixed-height sibling so changing the SVG size cannot resize the observed element. -->
+	<div bind:clientWidth={width}></div>
 	<p class="tiny muted"><span>● English</span> <b>■ Português</b> · Each point opens its attempt.</p>
 	<svg viewBox="0 0 {width} 220" role="group" aria-label="Conversation recall scores versus days since capture">
 		{#each [0, 50, 100] as score}
