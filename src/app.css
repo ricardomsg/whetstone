@@ -247,3 +247,21 @@ kbd { font: .8rem var(--mono); }
 	.row, .list-item { gap: 8px; }
 }
 .back { display: inline-flex; gap: 6px; font-size: var(--small); align-items: center; min-height: 36px; margin-bottom: 14px; }
+
+.grade-row { display: flex; align-items: flex-start; gap: 5cqi; }
+.grade-row > * { min-width: 0; }
+.prompt .answer { margin-top: clamp(18px, 4cqi, 34px); }
+.prompt .quote { margin-top: 12px; }
+.self-report { margin-top: 10px; }
+.ladder { padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--line); }
+.ladder .rungs { margin-top: 18px; }
+.ladder .rung.used { border-color: var(--warm); }
+@container (max-width: 490px) {
+	.grade-row { flex-direction: column; align-items: stretch; }
+	.self-report { display: grid; grid-template-columns: 1.08fr 1fr; gap: 4px; }
+	.self-report button { padding: 6px 2px; font-size: .83rem; }
+	.ladder { margin-top: 14px; padding-top: 14px; }
+	.ladder b { font-size: .91rem; }
+	.ladder .small { font-size: .8rem; }
+	.ladder .rungs { gap: 4px 8px; }
+}

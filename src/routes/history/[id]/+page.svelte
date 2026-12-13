@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { EXERCISES, langLabel } from '$lib/content/exercises';
 	import Ico from '$lib/components/Ico.svelte';
+	import Score from '$lib/components/Score.svelte';
 	import Feedback from '$lib/components/Feedback.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import { fmtMs, post } from '$lib/api';
@@ -25,7 +26,7 @@
 	const verdict: Record<string, string> = { correct: 'right', near_miss: 'right word, other form', synonym: 'accepted synonym', close: 'close', unchecked: 'not checked', wrong: 'not it', trap: 'false friend', cue: 'the word in the other language' };
 </script>
 
-<a class="btn ghost sm" href="/history"><ArrowLeft size={15} /> History</a>
+<a class="back" href="/history"><ArrowLeft size={15} /> History</a>
 <div class="row nowrap" style="margin:10px 0 4px">
 	<Ico icon={m.icon} skill={m.skill} size={44} />
 	<div><h1 style="margin:0">{r.title}</h1><div class="muted small">{m.title} · {langLabel(r.lang)} · {when}</div></div>
@@ -108,7 +109,7 @@
 {#if r.dim && data.feedback?.scores}
 	<Feedback attemptId={r.id} score={r.score} feedback={data.feedback} dim={r.dim} details={false} />
 {:else if r.score != null}
-	<div class="panel"><div class="row"><span class="score">{r.score}</span><span class="muted">/ 100 · {r.dim}</span></div></div>
+	<div class="panel"><Score score={r.score} label={r.dim ?? ''}/></div>
 {/if}
 
 {#if data.overrides.length}

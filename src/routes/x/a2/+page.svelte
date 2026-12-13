@@ -3,7 +3,7 @@
 	import { tick, onMount, onDestroy } from 'svelte';
 	import { post } from '$lib/api';
 	import DrillHeader from '$lib/components/DrillHeader.svelte';
-	import ScoreRing from '$lib/components/ScoreRing.svelte';
+	import Score from '$lib/components/Score.svelte';
 	import Shuffle from '@lucide/svelte/icons/shuffle';
 	import Play from '@lucide/svelte/icons/play';
 
@@ -88,7 +88,7 @@
 {#if err}<p class="flash bad">{err}</p>{/if}
 
 {#if cur && !result}
-	<div class="panel accent prompt">
+	<div class="panel prompt" class:running>
 		<div class="eyebrow">{cur.kind === 'semantic' ? 'Name things in this category' : 'Words starting with'}</div>
 		<div class="big">{cur.kind === 'letter' ? cur.prompt.toUpperCase() : cur.prompt}</div>
 		{#if !running && !busy}
@@ -105,8 +105,9 @@
 				<div class="bar" style="flex:1"><i style="width:{pct}%;{left <= 10 ? 'background:var(--warm)' : ''}"></i></div>
 				<span class="muted small num">{words.length} words</span>
 			</div>
-			<form onsubmit={(e) => (e.preventDefault(), add())}>
-				<input bind:this={input} class="big-input" bind:value={w} placeholder="Type a word, press Enter" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" />
+			<form class="answer" onsubmit={(e) => (e.preventDefault(), add())}>
+				<input bind:this={input} class="big-input" bind:value={w} aria-label="Add a word" placeholder="Type a word…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" />
+				<button class="primary" type="submit" disabled={!w.trim()}>Add</button>
 			</form>
 			<div class="words">{#each words as x}<span class="wchip pop">{x}</span>{/each}</div>
 			<div class="row" style="margin-top:10px"><span class="spacer"></span><button class="ghost sm" onclick={finish}>Stop early</button></div>
@@ -118,8 +119,8 @@
 
 {#if result}
 	<div class="panel pop">
-		<div class="row nowrap">
-			{#if result.score != null}<ScoreRing score={result.score} label="FL" />{/if}
+		<div class="grade-row">
+			{#if result.score != null}<Score score={result.score} label="FL" />{/if}
 			<div>
 				<div class="eyebrow">{result.kind === 'letter' ? `Letter ${String(result.prompt).toUpperCase()}` : result.prompt}</div>
 				<div class="word-big num">{result.metrics.valid} <span class="muted" style="font-size:1rem;font-weight:500">{result.validated ? 'valid words' : 'words, not checked'}</span></div>
@@ -147,12 +148,16 @@
 
 <style>
 	.prompt { text-align: center; }
-	.big { font-size: 2rem; font-weight: 720; letter-spacing: -0.02em; margin: 6px 0 16px; }
+	.big { font: 480 clamp(3rem, 11cqi, 5.2rem)/1.08 var(--serif); letter-spacing: -.04em; margin: 32px 0; }
+	.running .big { margin: 16px 0; font-size: clamp(2rem, 7cqi, 3.2rem); }
+	.clock .bar { height: 10px; transform: skewX(-22deg); }
+	.clock .bar i { transition: width 1s linear; }
+	.prompt .primary.lg { max-width: 340px; }
 	.big::first-letter { text-transform: uppercase; }
 	.clock { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 	.secs { font-size: 1.6rem; font-weight: 750; width: 2.2ch; text-align: right; }
 	.secs.low { color: var(--warm); }
 	.words { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; justify-content: flex-start; text-align: left; }
-	.wchip { padding: 4px 10px; border-radius: 99px; background: var(--panel-3); font-size: 0.88rem; }
+	.wchip { padding: 4px 10px; border-radius: 4px; background: var(--panel-2); font-size: 0.88rem; }
 	.wchip.off { background: var(--bad-soft); color: var(--bad); text-decoration: line-through; }
 </style>

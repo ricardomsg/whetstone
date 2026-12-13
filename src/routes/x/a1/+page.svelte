@@ -4,7 +4,7 @@
 	import { post, fmtMs } from '$lib/api';
 	import Countdown from '$lib/components/Countdown.svelte';
 	import DrillHeader from '$lib/components/DrillHeader.svelte';
-	import ScoreRing from '$lib/components/ScoreRing.svelte';
+	import Score from '$lib/components/Score.svelte';
 	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import Eye from '@lucide/svelte/icons/eye';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -168,7 +168,7 @@
 {#if err}<p class="flash bad">{err}</p>{/if}
 
 {#if cur && !result}
-	<div class="panel prompt">
+	<section class="panel prompt">
 		{#if cross}
 			<div class="row small cross">
 				<span class="eyebrow">Definition in {NAMES[def!]} · answer in {ans.map((l) => NAMES[l]).join(', then ')}</span>
@@ -179,20 +179,19 @@
 		<div class="row small">{#if cur.item.pos}<span class="tag">{cur.item.pos}</span>{/if}{#if cur.item.source !== 'seed'}<span class="tag warn">from your {({ tot_log: 'tip-of-the-tongue log', coach: 'coach' } as Record<string, string>)[cur.item.source] ?? 'inbox'}</span>{/if}</div>
 		<p class="definition">{cur.item.definition}</p>
 		{#if cur.item.example}<p class="quote">“{cur.item.example}”</p>{/if}
-	</div>
 
 	{#if !needSentence}
 		<form onsubmit={(e) => (e.preventDefault(), submit())} class="answer">
-			<input bind:this={input} class="big-input" bind:value={answer} placeholder={cross ? `The word in ${NAMES[ans[step]]}…` : 'Type the word…'} lang={cross ? ans[step] : lang} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" />
+			<input bind:this={input} aria-label="Your answer" class="big-input" bind:value={answer} placeholder={cross ? `The word in ${NAMES[ans[step]]}…` : 'Type the word…'} lang={cross ? ans[step] : lang} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" />
 			<button class="primary lg" type="submit" disabled={busy || !answer.trim()} aria-label="Check"><ArrowRight size={20} /></button>
 		</form>
-		<div class="row" style="margin-top:10px">
+		<div class="row self-report">
 			<button class="warm" onclick={() => mark('tot')} disabled={states.includes('tot')}>{states.includes('tot') ? 'On the tip of your tongue' : 'Tip of my tongue'} <span class="kbd">Alt T</span></button>
 			<button class="ghost" onclick={() => mark('dont_know')} disabled={states.includes('dont_know')}>I don't know it</button>
 		</div>
 		{#if msg}<p class="flash {msg.kind === 'bad' ? 'bad' : msg.kind === 'warn' ? 'warn' : ''} pop">{msg.text}</p>{/if}
 
-		<div class="panel flat ladder">
+		<div class="ladder">
 			<div class="row">
 				<Lightbulb size={18} color="var(--warm)" />
 				<b>Sound hints</b>
@@ -220,19 +219,20 @@
 			<div class="word-big">{revealed}</div>
 			<p class="muted small">Say it out loud once. Then use it in a sentence of your own: producing it is what makes it stick.</p>
 			<form onsubmit={(e) => (e.preventDefault(), submitSentence())} class="answer">
-				<input bind:this={sInput} bind:value={sentence} placeholder="Your sentence…" autocomplete="off" enterkeyhint="send" />
+				<input bind:this={sInput} aria-label="Your sentence" bind:value={sentence} placeholder="Your sentence…" autocomplete="off" enterkeyhint="send" />
 				<button class="primary" type="submit" disabled={busy || !sentence.trim()}>{busy ? 'Checking…' : 'Submit'}</button>
 			</form>
 			{#if msg}<p class="flash {msg.kind === 'bad' ? 'bad' : ''}">{msg.text}</p>{/if}
 		</div>
 	{/if}
+	</section>
 {/if}
 
 {#if result}
 	{@const st = STATE[result.state] ?? [result.state, '']}
 	<div class="panel pop result">
-		<div class="row nowrap">
-			<ScoreRing score={result.score} label="WR" />
+		<div class="grade-row">
+			<Score score={result.score} label="WR" />
 			<div style="flex:1;min-width:0">
 				<span class="tag {st[1]}">{st[0]}</span>
 				<div class="word-big" style="margin-top:6px">{result.target}</div>
@@ -252,7 +252,6 @@
 {/if}
 
 <style>
-	.prompt .definition { font-size: 1.35rem; }
 	.cross { margin-bottom: 6px; }
 	.earlier { margin: 2px 0 6px; }
 	.result { margin-bottom: 14px; }

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { EXERCISES, PAUSED } from '$lib/content/exercises';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	let { data } = $props();
 	const games = Object.values(EXERCISES).filter((exercise) => exercise.kind === 'game').filter((exercise) => !PAUSED[exercise.code]);
@@ -7,18 +8,19 @@
 	const cov = (ex: string, lang: string) => data.coverage.find((c) => c.exercise === ex && c.lang === lang);
 </script>
 
-<h1>Train</h1>
+<div class="heading">
+	<div><div class="eyebrow">Practice</div><h1>Train</h1></div>
+	<a class="btn" href="/today">Today's session <ArrowRight size={17} /></a>
+</div>
 <p class="muted">Play a game, practise what you saved, or pick up where you left off.</p>
-<a class="daily-link" href="/today"><div><b>Today's session</b><span class="small muted">Your daily plan brings games and follow-up practice together.</span></div><ChevronRight size={20} /></a>
-
 <section aria-labelledby="games-heading">
 	<h2 id="games-heading">Games</h2>
 	<p class="muted small">{COUNT[games.length] ?? games.length} games you can play straight away, in English or European Portuguese.{#each Object.values(PAUSED) as note}<span class="pause">{note}</span>{/each}</p>
 	<div class="games">
 		{#each games as game}
-			<article class="game" style:--game-colour={game.colour}>
+			<article class="game" style:--ink={`var(--c-${game.skill})`}>
 				<div class="art"><img src={game.illustration} alt="" width="200" height="160" /></div>
-				<div class="game-copy"><h3>{game.title}</h3><p>{game.short}</p><span class="small skill">{game.skillName}</span></div>
+				<div class="game-copy"><span class="eyebrow">{game.skillName}</span><h3>{game.title}</h3><p>{game.short}</p></div>
 				<div class="langs">
 					{#each (game.langLabels ? [['pt-PT', game.langLabels['pt-PT']], ['en', game.langLabels.en]] : [['en', 'English'], ['pt-PT', 'Português']]) as [lang, name]}
 						{@const coverage = cov(game.code, lang)}
@@ -38,7 +40,7 @@
 	<h2 id="tools-heading">Tools &amp; practice</h2>
 	<p class="muted small">Work with your saved words, conversations and tasks, or check your progress.</p>
 
-	<section class="panel tool-group" aria-labelledby="vocabulary-heading">
+	<section class="tool-group" aria-labelledby="vocabulary-heading">
 		<h3 id="vocabulary-heading">Your vocabulary</h3>
 		<p class="muted small">Save words, recall them later, and practise using them in your own sentences.</p>
 		<div class="list">
@@ -50,7 +52,7 @@
 		</div>
 	</section>
 
-	<section class="panel tool-group" aria-labelledby="conversations-heading">
+	<section class="tool-group" aria-labelledby="conversations-heading">
 		<h3 id="conversations-heading">Your conversations</h3>
 		<p class="muted small">Start with a recap of a real conversation. The two practice modes use its confirmed key points.</p>
 		<div class="list">
@@ -60,7 +62,7 @@
 		</div>
 	</section>
 
-	<section class="panel tool-group" aria-labelledby="work-heading">
+	<section class="tool-group" aria-labelledby="work-heading">
 		<h3 id="work-heading">Your work sessions</h3>
 		<p class="muted small">Leave a note when you stop working. Use it to get back into the task later.</p>
 		<div class="list">
@@ -69,7 +71,7 @@
 		</div>
 	</section>
 
-	<section class="panel tool-group" aria-labelledby="progress-heading">
+	<section class="tool-group" aria-labelledby="progress-heading">
 		<h3 id="progress-heading">Assessments &amp; progress</h3>
 		<div class="list">
 			<a class="list-item" href="/benchmark"><div><b>Benchmark</b><span class="count small">Assessment</span><p class="small muted">A fixed test every four weeks to compare your progress over time. Allow about 15 minutes.</p></div><ChevronRight size={18} /></a>
@@ -83,40 +85,48 @@
 
 <style>
 	.pause { display: block; margin-top: 4px; color: var(--faint); }
+	#games-heading, #tools-heading { margin-bottom: 4px; }
+	.games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 252px), 1fr)); gap: var(--gap); margin-top: 20px; }
+	.game { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line-soft); overflow: hidden; }
+	.art { display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 10%, var(--bg)); }
+	.art img { width: 100%; height: 146px; transition: transform .24s; }
+	.game:focus-within img, .game:hover img { transform: translateY(-4px); }
+	.game-copy { padding: 18px 19px; flex: 1; }
+	.game h3 { font: 520 1.65rem/1.1 var(--serif); letter-spacing: -.025em; margin: 8px 0; }
+	.eyebrow { color: var(--ink); }
+	.game p { color: var(--muted); font-size: .92rem; margin-bottom: 0; }
+	.langs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.lang { color: var(--text); padding: 12px 14px; border-block: 1px solid var(--line-soft); }
+	.lang + .lang { border-left: 1px solid var(--line-soft); }
+	.lang .row { font-size: .89rem; gap: 2px; justify-content: space-between; }
+	.game a:hover { background: var(--panel-2); }
 	.game a:focus-visible { outline-offset: -3px; }
-	.daily-link { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; margin-top: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--accent-soft); color: var(--text); }
-	.daily-link span { display: block; margin-top: 2px; }
-	.games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin-top: var(--gap); }
-	.game { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius); background: var(--panel); border: 1px solid color-mix(in srgb, var(--game-colour) 30%, var(--line)); }
-	.art { display: grid; place-items: center; background: radial-gradient(ellipse at center, color-mix(in srgb, var(--game-colour) 9%, transparent), transparent 75%); }
-	.art img { width: min(100%, 175px); height: 140px; object-fit: contain; }
-	.game-copy { flex: 1; padding: 0 16px 16px; }
-	.game h3 { font-size: 1.15rem; color: var(--game-colour); margin: 0 0 8px; }
-	.game p { font-size: 0.9rem; margin-bottom: 10px; }
-	.skill { color: var(--muted); }
-	.langs { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
-	.lang { padding: 12px; color: var(--text); }
-	.lang + .lang { border-left: 1px solid var(--line); }
-	.lang .row { justify-content: space-between; gap: 4px; font-size: 0.8rem; }
-	.lang:hover { background: color-mix(in srgb, var(--game-colour) 10%, transparent); }
-	.tools { margin-top: 36px; }
-	.tool-group { margin-top: 18px; }
-	.tool-group h3 { font-size: 1rem; margin: 0 0 4px; }
-	.list-item { padding: 14px 0; }
+	.setup { display: flex; align-items: center; gap: 6px; padding: 10px 14px; min-height: 48px; }
+	.tools { margin-top: 44px; }
+	.tool-group { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 2fr; gap: 0 5cqi; grid-template-rows: auto 1fr; }
+	.tool-group h3 { font: 520 1.45rem var(--serif); margin: 0; }
+	.list { grid-area: 1/2/3/3; }
+	.list-item { padding: 16px 8px; }
+	.list-item:first-child { padding-top: 0; }
 	.list-item > div { flex: 1; }
-	.list-item :global(svg), .settings-link :global(svg), .daily-link :global(svg) { flex: none; color: var(--muted); }
 	.list-item p { margin: 3px 0 0; }
 	.count { display: inline-block; margin-left: 10px; color: var(--accent); }
-	.settings-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: var(--text); padding: 12px 0; }
+	.settings-link { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--text); padding: 14px 0; margin-top: 20px; border-top: 1px solid var(--line); }
 	.settings-link span { flex: 1; }
-	@container (max-width: 680px) {
-		.games { grid-template-columns: 1fr; }
-		.game { display: grid; grid-template-columns: 100px minmax(0, 1fr); }
-		.art img { width: 100px; height: 100px; }
-		.game-copy { padding: 18px 14px 16px 4px; }
-		.game h3 { font-size: 1.1rem; }
-		.langs, .setup { grid-column: 1 / -1; }
-		.lang { padding: 12px 16px; }
+	@container (min-width: 795px) {
+		.game:has(.setup) .langs { margin-top: auto; }
+		.game-copy { flex: none; }
+		.langs { flex: 1; }
+		.lang { display: flex; flex-direction: column; justify-content: center; }
 	}
-	.setup { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line-soft); color: var(--muted); }
+	@container (max-width: 794px) {
+		.games { grid-template-columns: 1fr; }
+		.game { display: grid; grid-template-columns: 29% 1fr; }
+		.art img { height: auto; width: min(100%, 146px); }
+		.game-copy { padding: 14px; }
+		.game h3 { font-size: 1.35rem; }
+		.langs, .setup { grid-column: 1 / -1; }
+		.tool-group { display: block; }
+		.list-item:first-child { padding-top: 12px; }
+	}
 </style>

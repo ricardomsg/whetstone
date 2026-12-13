@@ -88,7 +88,7 @@
 		{#if cur.mode === 'gap'}<p class="muted small">{cur.definition}</p>{/if}
 	</div>
 	{#if !res}
-		<form class="answer" onsubmit={(e) => (e.preventDefault(), submit())}><input bind:this={input} class="big-input" bind:value={answer} placeholder="Type the word…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" /><button class="primary lg" type="submit" disabled={!answer.trim() || busy} aria-label="Check"><ArrowRight size={20} /></button></form>
+		<form class="answer" onsubmit={(e) => (e.preventDefault(), submit())}><input bind:this={input} aria-label="Your answer" class="big-input" bind:value={answer} placeholder="Type the word…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" /><button class="primary lg" type="submit" disabled={!answer.trim() || busy} aria-label="Check"><ArrowRight size={20} /></button></form>
 		{#if busy}<p class="muted small">Checking…</p>{:else if retry}<p class="flash warn">{retry.free ? retry.note : `Not it. ${retry.note ?? ''} Try again, take a hint, or reveal.`}</p>{/if}
 		<div class="row" style="margin-top:8px">
 			<button onclick={hint} disabled={busy}>{hints.length >= 4 ? 'Reveal' : `Hint ${hints.length + 1}`}</button>
@@ -108,7 +108,7 @@
 {/if}
 
 <style>
-	.card .definition { font-size: 1.35rem; }
+	.grades button { min-height: 52px; }
 	.grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
-	@media (max-width: 480px) { .grades { grid-template-columns: 1fr 1fr; } }
+	@container (max-width: 560px) { .grades { grid-template-columns: 1fr 1fr; } }
 </style>

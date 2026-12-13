@@ -53,7 +53,7 @@
 	.choices { gap: 10px; margin-top: 8px; }
 	.choices button { flex: 1; justify-content: center; }
 	.choices button.on { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
-	.order { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 99px; background: var(--accent); color: #0d1a14; font-size: 0.72rem; font-weight: 700; margin-right: 8px; }
+	.order { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 0.72rem; font-weight: 700; margin-right: 8px; }
 	.summary { margin: 14px 0 0; }
 	section { margin-bottom: 16px; }
 </style>

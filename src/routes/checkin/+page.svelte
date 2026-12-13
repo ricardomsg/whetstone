@@ -1,12 +1,12 @@
 <script lang="ts">
 	import DrillHeader from '$lib/components/DrillHeader.svelte';
 	let { data } = $props();
-	const c = data.c ?? ({} as any);
+	const c = $derived(data.c ?? ({} as any));
 	const scale = [1, 2, 3, 4, 5];
 </script>
 
 <DrillHeader code="F1" />
-<form method="POST">
+<form method="POST" class="panel">
 	<label for="sh">Sleep last night (hours)</label>
 	<input id="sh" name="sleepHours" type="number" step="0.5" min="0" max="14" value={c.sleepHours ?? ''} inputmode="decimal" />
 	{#each [['sleepQuality', 'Sleep quality'], ['energy', 'Energy'], ['stress', 'Stress']] as [k, l]}
@@ -26,5 +26,5 @@
 	.scale { border: 0; padding: 0; margin: 16px 0 0; }
 	.scale legend { color: var(--muted); font-size: 0.88rem; font-weight: 500; margin-bottom: 6px; padding: 0; }
 	.opts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-	.opts .choice { justify-content: center; border-radius: 12px; min-height: 46px; font-weight: 600; }
+	.opts .choice { justify-content: center; border-radius: var(--radius-sm); min-height: 46px; font-weight: 600; }
 </style>

@@ -77,7 +77,7 @@ Added 2026-12-02. Choose Coach in the sidebar or bottom bar to open the chat on 
 - **History.** Every attempt is listed on the History tab, by day, filterable by drill and language, with what you were given, what you answered, the score and the judge's reasons. The roster bars show how much of each drill's items you have seen.
 - **No repeats until the roster is used up.** Definition, fluency and synonym items you have seen do not come back while unseen ones remain; then the ones seen longest ago return first, never within 14 days (7 for fluency prompts) unless nothing else is left. Review cards keep their own spaced schedule. A fluency prompt you skip before starting goes back into the roster.
 - **Alternatives to learn from.** After each synonym ladder, a list of good and tempting-but-wrong alternatives with the nuance of each, and the best one for the sentence. Generated once per sentence and kept; past attempts have a button for it.
-- **A new look.** Bottom tab bar on the phone, a home screen built around today's session, and drill screens with a visible hint ladder, a score ring and clearer results.
+- **A new look.** Bottom tab bar on the phone, a home screen built around today's session, and drill screens with a visible hint ladder, a numeric grade and a score bar.
 
 ## Added 2026-09-26
 
@@ -143,7 +143,7 @@ Added 2026-10-09. Train → Definition → word → **Choose languages** opens a
 
 ## Games and follow-up practice
 
-Added 2026-10-04. Train lists the standalone games: **Definition → word**, **Word Rush**, formerly Fluency sprint, **Synonym ladder**, and, since 2026-10-09, **Translate it**. Each has a distinct colour, illustration and pitch on its card and drill header. The home page still centres on today's training plan.
+Added 2026-10-04. Train lists the standalone games: **Definition → word**, **Word Rush**, formerly Fluency sprint, **Synonym ladder**, and, since 2026-10-09, **Translate it**. Each has an illustration and a short description. The drill header shows the skill and language, and the marks show your position in a round. In Word Rush, press Enter or tap Add for each word. The home page still centres on today's training plan.
 
 Other activities appear under Tools & practice, grouped into Your vocabulary, Your conversations, Your work sessions, and Assessments & progress. Their descriptions explain what to save first. Benchmark is a periodic assessment.
 

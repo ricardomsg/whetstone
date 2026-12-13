@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { post } from '$lib/api';
 	import { onMount } from 'svelte';
 	let { data } = $props();
-	const t = data.t;
+	const t = untrack(() => data.t);
 	let ready = $state(false);
 	let failed = $state(false);
 	let hints = $state<any[]>([]);
