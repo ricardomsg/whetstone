@@ -32,36 +32,47 @@
 	const tone = (s: number | null) => (s == null ? '' : s >= 80 ? 'good' : s >= 50 ? 'warn' : 'bad');
 </script>
 
-<div class="row" style="align-items:flex-end;margin-bottom:6px">
+<div class="row greeting">
 	<div>
 		<div class="eyebrow">{today}</div>
 		<h1>{greet}{data.displayName ? `, ${data.displayName}` : ''}</h1>
 	</div>
-	<span class="spacer"></span>
+	<svg class="horizon" viewBox="0 0 240 72" aria-hidden="true">
+		<circle cx="158" cy="31" r="20" fill="var(--warm)" />
+		<path d="M12 61Q65 19 112 36T209 56L209 69H12Z" fill="#284943" />
+		<path d="M45 67Q89 62 138 37T235 68H45Z" fill="#37675c" />
+		<path d="M0 72Q55 34 120 52C186 74 197 32 240 72Z" fill="#1e3735" />
+		<g stroke="var(--accent)" fill="none" stroke-linecap="round">
+			<path d="M1 71Q55 34 120 52C186 74 197 32 239 71M114 49Q163 18 190 27" />
+			<path d="M87 15h8m-4-4v8m118-6h6m-3-3v6" />
+		</g>
+	</svg>
 	{#if data.streak}<span class="tag warn"><Flame size={13} /> {data.streak}-day streak</span>{/if}
 </div>
 
 <section class="panel accent hero">
-	<div class="row">
+	<div class="row session-head">
 		<div>
 			<div class="eyebrow">Today's session · {data.plan.minutes} min</div>
 			<h2 style="margin:4px 0 0">{doneUnits >= totalUnits && totalUnits ? 'Done for today' : doneUnits ? 'Keep going' : 'Ready when you are'}</h2>
 		</div>
-		<span class="spacer"></span>
-		<a class="small" href="/today">Adjust</a>
+		<a class="btn sm" href="/today">Adjust</a>
 	</div>
-	<div class="bar" style="margin:12px 0 4px"><i style="width:{totalUnits ? (100 * doneUnits) / totalUnits : 0}%"></i></div>
-	<div class="faint tiny num">{doneUnits} of {totalUnits} done</div>
+	<div class="row progress">
+		<div class="bar"><i style="width:{totalUnits ? (100 * doneUnits) / totalUnits : 0}%"></i></div>
+		<div class="muted small num">{doneUnits} of {totalUnits} done</div>
+	</div>
 	<div class="steps">
 		{#each steps as p}
 			{@const m = EXERCISES[p.exercise]}
 			{@const d = done(p)}
 			<a class="step" class:done={d >= p.count} href={link(p)}>
-				<Ico icon={m.icon} skill={m.skill} size={34} />
+				<Ico icon={m.icon} skill={m.skill} size={40} />
 				<div style="flex:1;min-width:0">
-					<div class="row nowrap" style="gap:6px"><b>{m.title}</b><span class="faint small num">{d}/{p.count}</span><span class="tag">{langLabel(p.lang)}</span></div>
-					<div class="tiny muted">{p.reason}</div>
+					<div class="row"><b>{m.title}</b><span class="tag">{langLabel(p.lang)}</span></div>
+					<div class="small muted">{p.reason}</div>
 				</div>
+				<span class="muted small num">{d}/{p.count}</span>
 				{#if d >= p.count}<span class="ok"><Check size={16} strokeWidth={3} /></span>{/if}
 			</a>
 		{/each}
@@ -75,14 +86,14 @@
 	<h2 id="daily-tools-heading">Use these during your day</h2>
 	<p class="muted small">One before a break, the other when a word won't come.</p>
 	<div class="grid2">
-		<article class="panel tool-focus resume-focus">
+		<article class="panel tool-focus">
 			<div class="row nowrap"><Ico icon={Bookmark} skill="TRA" /><span class="eyebrow">Before a work break</span></div>
 			<h3>Resume note</h3>
 			<p>Save where you stopped and the next concrete action. About a minute now gives you a place to restart.</p>
 			<p class="small muted">Choose your task, then tap Note. When you return, open the session's Notes.</p>
 			<a class="btn block" href="/sessions">Choose a work session <ChevronRight size={16} /></a>
 		</article>
-		<article class="panel tool-focus tot-focus">
+		<article class="panel tool-focus">
 			<div class="row nowrap"><Ico icon={MessageCircleQuestion} skill="WR" /><span class="eyebrow">When a word won't come</span></div>
 			<h3>Tip-of-the-tongue log</h3>
 			<p>Write the meaning you were reaching for while it is still fresh. You can save it without knowing the word.</p>
@@ -152,31 +163,58 @@
 {/if}
 
 <style>
-	.hero h2 { font-size: 1.25rem; }
-	.steps { display: flex; flex-direction: column; gap: 4px; margin: 14px 0; }
-	.step { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; color: var(--text); }
-	.step:hover { background: rgba(255, 255, 255, 0.03); color: var(--text); }
-	.step.done { opacity: 0.6; }
+	.greeting { margin-bottom: calc(-1 * var(--gap)); }
+	.greeting > div { flex: 1; }
+	.horizon { order: 1; width: min(32%, 240px); margin-right: var(--inset); align-self: flex-end; }
+	.hero { background: linear-gradient(120deg, var(--accent-soft), transparent 80%), var(--panel); }
+	.hero h2 { font-size: clamp(1.25rem, 3vw, 1.5rem); }
+	.session-head { justify-content: space-between; }
+	.session-head .eyebrow { color: var(--accent); }
+	.progress { margin: 12px 0 4px; gap: 14px; }
+	.progress .bar { flex: 1; background: var(--line); }
+	.steps { margin-bottom: var(--gap); }
+	.step { display: flex; align-items: center; gap: 12px; padding: 14px 0; color: var(--text); }
+	.step + .step { border-top: 1px solid var(--line); }
+	.step:hover b { color: var(--accent); }
+	.step .row { gap: 4px 8px; margin-bottom: 2px; }
+	.step.done b { color: var(--muted); }
+	@container (max-width: 560px) {
+		.horizon { margin-right: 0; }
+		.greeting:has(.tag) .horizon { display: none; }
+		.greeting:has(.tag) { margin-bottom: 0; }
+		.step { gap: 8px; align-items: flex-start; }
+		.step > .num { padding-top: 2px; }
+	}
+	@container (max-width: 325px) {
+		.greeting { margin-bottom: 0; }
+		.horizon { display: none; }
+		.session-head .eyebrow { letter-spacing: 0.03em; }
+		.hero h2 { font-size: 1.125rem; }
+		.hero .btn { padding-inline: 8px; }
+		.hero .primary { font-size: 0.95rem; }
+	}
 	.ok { width: 26px; height: 26px; border-radius: 99px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); }
 	.nudge { display: flex; align-items: center; gap: 12px; color: var(--text); margin: 0; }
 	.nudge span { flex: 1; }
-	.daily-tools { margin: 24px 0; }
+	.daily-tools { margin: 32px 0 var(--gap); }
 	.daily-tools h2 { margin: 0 0 6px; }
 	.daily-tools .grid2 { margin-top: 12px; }
 	.tool-focus { display: flex; flex-direction: column; gap: 10px; margin: 0; }
 	.tool-focus h3 { font-size: 1.1rem; margin: 0; }
 	.tool-focus p { margin: 0; }
-	.tool-focus .btn { margin-top: auto; }
-	.resume-focus { border-color: color-mix(in srgb, var(--c-TRA) 30%, var(--line)); }
-	.tot-focus { border-color: color-mix(in srgb, var(--c-WR) 30%, var(--line)); }
-	.qa { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-	@media (max-width: 560px) { .qa { grid-template-columns: repeat(2, 1fr); } }
+	.tool-focus p + .btn { margin-top: auto; }
+	.qa { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); }
+	@container (max-width: 560px) {
+		.qa { grid-template-columns: 1fr; gap: 8px; }
+		.qa .qa-tile { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; }
+		.qa-tile :global(.ico-bubble) { grid-row: span 2; align-self: center; }
+	}
 	.qa-tile { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line-soft); color: var(--text); transition: border-color 0.15s, transform 0.1s; }
 	.qa-tile:hover { border-color: var(--accent); color: var(--text); }
 	.qa-tile:active { transform: scale(0.98); }
 	.qa-tile b { font-size: 0.95rem; margin-top: 4px; }
-	.qa-tile span { font-size: 0.78rem; color: var(--muted); }
-	.skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+	.qa-tile span { font-size: var(--tiny); color: var(--muted); }
+	.skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--gap); margin-top: 12px; }
 	.skill { margin: 0; color: var(--text); }
 	.skill:hover { color: var(--text); border-color: var(--line); }
 	.skill .v { font-size: 1.6rem; font-weight: 720; letter-spacing: -0.02em; }
