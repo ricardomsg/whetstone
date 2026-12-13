@@ -89,14 +89,15 @@ export async function submit(attemptId: string, answer: string) {
 	// A prompt is tried, not marked: an assistant that has never seen the task says what it was asked for.
 	const reader = t.kind === 'prompt' ? await check('coach-exercise', Reader, READER, { message: body }, { role: 'judge', maxTokens: 1500, keepRaw: false }) : null;
 	if (t.kind === 'prompt' && !reader) error(503, 'Not graded: the model is switched off in Settings or did not answer. Your text is still here; submit again.');
-	const r = await check('coach-exercise', Grade, SYSTEM, { language: a.lang, task: { ...t, criteria }, answer: body, ...(reader ? { reader } : {}) }, { role: 'judge', think: true, maxTokens: 6000, keepRaw: false });
+	const { source, ...task } = t; // where it came from is for the learner, not the grader
+	const r = await check('coach-exercise', Grade, SYSTEM, { language: a.lang, task: { ...task, criteria }, answer: body, ...(reader ? { reader } : {}) }, { role: 'judge', think: true, maxTokens: 6000, keepRaw: false });
 	if (!r) error(503, 'Not graded: the model is switched off in Settings or did not answer. Your text is still here; submit again.');
 	if (getAttempt(attemptId)?.finishedAt) error(409, 'attempt already finished');
 	const score = Math.round((100 * r.scores.reduce((s, x) => s + (x.score - 1) / 4, 0)) / r.scores.length);
 	appendWork(date, workMd(t, body, r, score, reader?.understood));
 	finishAttempt(attemptId, { state: 'done', timings: { elapsedMs }, metrics: { minutes: t.minutes, criteria: r.scores.length }, scores: { STR: score } });
 	rate('STR', a.lang, null, score / 100, attemptId);
-	return { attemptId, score, grade: r, criteria, understood: reader?.understood ?? '', unclear: reader?.unclear ?? [] };
+	return { attemptId, score, grade: r, criteria, understood: reader?.understood ?? '', unclear: reader?.unclear ?? [], source: source ?? null };
 }
 
 const quote = (s: string) => plain(s).split('\n').map((l) => `> ${l}`).join('\n');
@@ -110,6 +111,7 @@ function workMd(t: CoachTask, answer: string, r: E1Grade, score: number, underst
 		'**Feedback**', '', oneLine(r.verdict), '',
 		...r.scores.map((s) => `- ${oneLine(s.criterion)}: ${s.score}/5. ${oneLine(s.why)}`),
 		...r.corrections.slice(0, 8).map((c) => `- *${oneLine(c.yours)}* → *${oneLine(c.better)}*. ${oneLine(c.why)}`),
+		...(t.source ? ['', '**Where it came from**', '', `- You: *${oneLine(t.source.yours)}* Better: *${oneLine(t.source.better)}*`, ...(t.source.connection ? [`- ${oneLine(t.source.connection)}`] : [])] : []),
 		...(r.example ? ['', '**One strong answer**', '', quote(r.example)] : []),
 		...(r.next ? ['', `Next time: ${oneLine(r.next)}`] : [])
 	].join('\n');

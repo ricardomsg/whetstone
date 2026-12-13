@@ -66,6 +66,16 @@
 				<div class="crit"><div class="row nowrap"><span class="small">{s.criterion}</span><span class="spacer"></span><span class="tiny faint num">{s.score}/5</span></div><div class="small muted">{s.why}</div></div>
 			{/each}
 		</div>
+		{#if res.source}
+			<div class="panel">
+				<div class="eyebrow">Where this exercise came from</div>
+				<p class="small muted">You wrote</p>
+				<blockquote>{res.source.yours}</blockquote>
+				<p class="small muted">Better</p>
+				<blockquote>{res.source.better}</blockquote>
+				{#if res.source.connection}<p class="small">{res.source.connection}</p>{/if}
+			</div>
+		{/if}
 		{#if res.grade.corrections.length}
 			<div class="panel">
 				<div class="eyebrow">Fix these</div>

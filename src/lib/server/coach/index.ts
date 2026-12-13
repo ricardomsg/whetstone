@@ -12,7 +12,7 @@ import { coachCards, createCoachItem, getSkill, holdCard, unseenItems, zipfOf, t
 import { PAUSED } from '$lib/content/paused';
 import { sentenceUsesWord } from '$lib/core/text';
 import { guessLang, journalMetrics } from '$lib/core/journal';
-import { addDays, basis, fiveOClock, isQuoteFrom, oneLine, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, sharesRun, stepsBlock, withoutSteps, type CoachStep, type CoachTask, type Misread } from '$lib/core/coach';
+import { addDays, basis, fiveOClock, isQuoteFrom, oneLine, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, sharesRun, stepsBlock, withoutSteps, type CoachStep, type CoachTask, type Misread, type TaskSource } from '$lib/core/coach';
 import { journalAvailable, readCoach, readWork, writeCoach } from '../journal/store';
 import { byKind, GAP, ownWords, wordsAvailable } from './words';
 import { coachNotes, givesAway } from './notes';
@@ -120,7 +120,7 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 			if (!p.success) return `Not taken: ${p.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ').slice(0, 400)}. Correct it and submit the whole review again.`;
 			const r = p.data;
 			const misread = provenMisreads(r.misread, kinds.conversations, GAP);
-			const steps = build(r, words, texts, prompts, misread);
+			const steps = build(r, words, texts, prompts, misread, [...kinds.writing.map((i) => i.text), ...kinds.spoken]);
 			const held = reviews(r.reviews, cards);
 			// a word it recommends must not be the answer to a card that is due
 			const due = cards.filter((c) => c.due);
@@ -193,7 +193,7 @@ function earlier(day: string): { day: string; focus: string }[] {
 }
 
 /** The plan as the app will run it: the coach's own items are kept in the item table, and what would give an answer away is left out. */
-function build(r: z.infer<typeof Review>, words: ItemRow[], texts: string[], prompts: string[], misread: Misread[]): CoachStep[] {
+function build(r: z.infer<typeof Review>, words: ItemRow[], texts: string[], prompts: string[], misread: Misread[], written: string[]): CoachStep[] {
 	const raw = Array.isArray(r.plan) ? (r.plan as Record<string, unknown>[]).filter((s) => s && typeof s === 'object') : [];
 	const offered = new Map(words.map((w) => [w.id, `A1:${w.lang}`]));
 	const byId = new Map(words.map((w) => [w.id, w]));
@@ -203,11 +203,14 @@ function build(r: z.infer<typeof Review>, words: ItemRow[], texts: string[], pro
 			// an exercise may not be made of a prompt, and a prompt is trained only when one was misread
 			// a prompt task needs a situation and things to get right, and its instruction may not list them: they are shown only with the grade
 			const sound = (t: CoachTask) => t.kind !== 'prompt' || (!!misread.length && !!t.material && !!t.criteria.length && !sharesRun(t.criteria, [t.instruction], 5));
-			const tasks = s.tasks.filter((t) => sound(t) && !sharesRun([t.title, t.instruction, t.material, ...t.criteria], prompts, 5));
+			// The line an exercise came from must be theirs, of four words or more, or it is left out. A prompt's wording is
+			// never trained, so only a prompt task names a prompt, and only one proven to have been misread.
+			const theirs = (t: CoachTask, s: TaskSource) => s.yours.split(' ').length >= 4 && isQuoteFrom(s.yours, t.kind === 'prompt' ? misread.map((m) => m.said) : written);
+			const tasks = s.tasks.filter((t) => sound(t) && !sharesRun([t.title, t.instruction, t.material, ...t.criteria], prompts, 5)).map(({ source, ...t }): CoachTask => (source && theirs(t, source) ? { ...t, source } : t));
 			return { ...s, tasks, count: tasks.length };
 		})
 		.filter((s) => !s.tasks || s.tasks.length);
-	const shown = [r.summary, ...r.going_well, ...[...r.focus, ...r.words].flatMap((x) => Object.values(x)), ...r.pieces.flatMap((p) => [p.why, p.sharper, ...p.errors.map((e) => e.better)]), ...misread.flatMap((m) => [m.missing, m.better]), ...steps.flatMap((s) => [s.reason, ...(s.tasks ?? []).flatMap((t) => [t.title, t.instruction, t.material, ...t.criteria])])].join('\n');
+	const shown = [r.summary, ...r.going_well, ...[...r.focus, ...r.words].flatMap((x) => Object.values(x)), ...r.pieces.flatMap((p) => [p.why, p.sharper, ...p.errors.map((e) => e.better)]), ...misread.flatMap((m) => [m.missing, m.better]), ...steps.flatMap((s) => [s.reason, ...(s.tasks ?? []).flatMap((t) => [t.title, t.instruction, t.material, ...t.criteria, ...Object.values(t.source ?? {})])])].join('\n');
 	const named = (w: ItemRow | undefined) => [w?.target ?? '', ...((w?.prompt.accept as string[]) ?? [])].some((x) => x && sentenceUsesWord(shown, x));
 	return steps.map(({ items, ...s }) => {
 		const own = raw.find((x) => x.exercise === s.exercise && x.lang === s.lang)?.new;

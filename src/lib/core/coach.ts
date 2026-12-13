@@ -7,6 +7,14 @@ export interface CoachTask {
 	criteria: string[]; // what the answer is judged on
 	minutes: number;
 	kind: 'writing' | 'prompt' | 'other'; // a prompt is judged by what a reader with only the answer understands
+	source?: TaskSource; // the line of theirs it was built on: shown only once the answer is graded
+}
+
+/** A line the learner wrote, how it could have been written, and what the exercise has to do with it. */
+export interface TaskSource {
+	yours: string;
+	better: string;
+	connection: string;
 }
 
 export interface CoachStep {
@@ -32,14 +40,19 @@ export function safeTask(raw: unknown): CoachTask | null {
 	const instruction = plain(t.instruction).slice(0, 1200);
 	if (!title || !instruction) return null;
 	const criteria = [...new Set(arr(t.criteria).map((c) => plain(c).replace(/\s+/g, ' ').slice(0, 160)).filter(Boolean))].slice(0, 5);
-	return { title, instruction, material: plain(t.material).slice(0, 3000), criteria, minutes: Math.max(1, Math.min(10, Math.round(Number(t.minutes)) || 3)), kind: t.kind === 'writing' || t.kind === 'prompt' ? t.kind : 'other' };
+	const s = obj(t.source);
+	// the learner's line is kept as written, numbers and all, so it can be checked against what they wrote
+	const line = (x: unknown, n: number) => plain(x).replace(/\s+/g, ' ').slice(0, n);
+	const source = { yours: line(s.yours, 400), better: line(s.better, 400), connection: line(s.connection, 300) };
+	return { title, instruction, material: plain(t.material).slice(0, 3000), criteria, minutes: Math.max(1, Math.min(10, Math.round(Number(t.minutes)) || 3)), kind: t.kind === 'writing' || t.kind === 'prompt' ? t.kind : 'other', ...(source.yours && source.better ? { source } : {}) };
 }
 
 /**
- * A task as the page gets it before the answer. A prompt task keeps what the reader must get right until it is graded,
- * and says only how many there are: shown beforehand, that list is the prompt.
+ * A task as the page gets it before the answer. Where it came from is kept until it is graded, as the better version of
+ * the learner's line can be the answer. A prompt task also keeps what the reader must get right, and says only how many
+ * there are: shown beforehand, that list is the prompt.
  */
-export function taskShown(t: CoachTask): CoachTask & { hidden: number } {
+export function taskShown({ source: _, ...t }: CoachTask): CoachTask & { hidden: number } {
 	return t.kind === 'prompt' ? { ...t, criteria: [], hidden: t.criteria.length } : { ...t, hidden: 0 };
 }
 

@@ -382,6 +382,20 @@ describe('more freedom', () => {
 		expect(overrideScore(t.attemptId!, 'clarity', 90, 'MYREASON')).toEqual({ scores: { STR: 90 }, feedback: null });
 		expect(dump()).not.toMatch(/MYREASON|clarity/);
 	});
+	it('shows the line an exercise came from only once it is graded, and only a line really written', async () => {
+		const source = { yours: 'the boat thing was bad', better: 'SOURCEBETTER', connection: 'SOURCELINK' };
+		await run({ plan: [{ ...plan[0], tasks: [{ ...task, source }, { ...task, title: 'Second', source: { ...source, yours: 'words never written here' } }] }] });
+		const t = E1.next('en') as any;
+		expect(JSON.stringify([t, E1.tasksSeen(localDate())])).not.toMatch(/SOURCE/);
+		reply({ scores: [{ criterion: 'The point comes first', score: 4, why: '' }], verdict: 'v' });
+		expect(await E1.submit(t.attemptId, 'MYANSWER')).toMatchObject({ source });
+		expect(JSON.stringify(complete.mock.calls.at(-1)![0].messages)).not.toMatch(/SOURCE/); // the grader is not told
+		expect(readFileSync(file(`${localDate()} exercises`), 'utf8')).toMatch(/SOURCEBETTER[\s\S]*SOURCELINK/);
+		expect(E1.tasksSeen(localDate())[0]).toMatchObject({ done: true, source });
+		// a line the learner never wrote is not kept with the task at all
+		expect((readSteps(readFileSync(file(localDate()), 'utf8')) as any[])[0].tasks.map((x: any) => !!x.source)).toEqual([true, false]);
+		expect(dump()).not.toMatch(/SOURCE/);
+	});
 	it('tries a prompt on a reader that sees only the answer', async () => {
 		writeCoach(localDate(), '# Coach\n' + stepsBlock([{ exercise: 'E1', lang: 'en', count: 1, reason: 'r', tasks: [{ ...task, kind: 'prompt' as const }] }]));
 		const t = E1.next('en') as any;
