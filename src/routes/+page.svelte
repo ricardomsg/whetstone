@@ -67,7 +67,7 @@
 		<div class="heading"><h2>Session plan</h2><a href="/today" class="small">View plan <ArrowRight size={15}/></a></div>
 		<Plan plan={data.plan} progress={data.progress} compact />
 		<div class="nudges">
-			{#if data.threadsDue}<a href="/threads"><MessagesSquare size={19} /><b>{data.threadsDue} conversation{data.threadsDue === 1 ? '' : 's'} due for recall</b><ChevronRight size={16} /></a>{/if}
+			{#if data.threadsDue}<a href="/threads"><MessagesSquare size={19} /><b class="spacer">{data.threadsDue} conversation{data.threadsDue === 1 ? '' : 's'} due for recall</b><ChevronRight size={16} /></a>{/if}
 			<a href="/checkin"><Sun size={20} /><span><b>Check-in</b><span class="small muted">{data.checkin ? 'Done today' : 'Six quick answers for today'}</span></span><ChevronRight size={16} /></a>
 			{#if data.benchDue}<a href="/benchmark"><Trophy size={19} /><span><b>{data.lastBench ? 'Benchmark due' : 'First benchmark'}</b><span class="small muted">About 15 minutes, sets your baseline</span></span><ChevronRight size={16} /></a>{/if}
 		</div>

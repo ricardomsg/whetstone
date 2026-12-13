@@ -13,7 +13,8 @@
 	}
 </script>
 
-<p class="small"><a href="/journal/report">← Reports</a> · <a href="/journal">Journal</a></p>
+<div class="row small"><a class="back" href="/journal/report">← Reports</a><span class="spacer"></span><a class="back" href="/journal">Journal</a></div>
+<div class="eyebrow">Journal report · {data.name.slice(0, 10)}</div>
 <article class="report">{@html data.html}</article>
 
 {#if data.words.length}
@@ -31,8 +32,10 @@
 <p class="tiny faint">This report is the file <code>Whetstone/Reports/{data.name}.md</code> in your journal folder.</p>
 
 <style>
-	.report :global(h2) { font-size: 1.5rem; }
-	.report :global(h3) { font-size: 1.12rem; margin-top: 28px; }
+	.eyebrow { color: var(--accent); margin-top: 8px; }
+	.report { line-height: 1.7; margin-bottom: 32px; }
+	.report :global(h2) { font-size: clamp(2.15rem, 5cqi, 3.2rem); margin: 8px 0 24px; }
+	.report :global(h3) { font: 510 1.5rem/1.2 var(--serif); letter-spacing: -.025em; margin-top: 28px; }
 	.report :global(h4) { font-size: 0.98rem; margin-top: 18px; }
 	.report :global(blockquote) { margin: 10px 0; padding: 8px 14px; border-left: 3px solid var(--line); color: var(--muted); font-style: italic; }
 	.report :global(ul), .report :global(ol) { padding-left: 22px; margin: 6px 0 12px; }
