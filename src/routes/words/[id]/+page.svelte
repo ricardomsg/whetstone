@@ -4,6 +4,7 @@
 	const e = $derived((v.enrichment ?? {}) as any);
 </script>
 
+<a class="back" href="/words">← Words</a>
 <h1>{v.word} <span class="muted small">{v.lang === 'pt-PT' ? 'PT' : 'EN'} · {v.stage}</span></h1>
 {#if v.sourceSentence}<p class="muted">“{v.sourceSentence}”</p>{/if}
 
@@ -12,7 +13,7 @@
 	<form method="POST" action="?/enrich"><button>Try again</button></form>
 {/if}
 
-<form method="POST" action="?/confirm">
+<form method="POST" action="?/confirm" class="panel">
 	<div class="grid2">
 		<div><label for="lemma">Word as it will be practised</label><input id="lemma" name="lemma" value={e.lemma ?? v.word} /></div>
 		<div><label for="pos">Part of speech</label><input id="pos" name="pos" value={e.pos ?? ''} /></div>

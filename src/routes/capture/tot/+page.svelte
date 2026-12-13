@@ -6,7 +6,7 @@
 </script>
 
 <DrillHeader code="A7" />
-<form method="POST">
+<form class="panel" method="POST">
 	<label for="m">The meaning you were reaching for</label>
 	<textarea id="m" name="meaning" rows="3" required placeholder="e.g. the word for when something lasts only a very short time"></textarea>
 	<div class="chip-row" style="margin-top:10px">

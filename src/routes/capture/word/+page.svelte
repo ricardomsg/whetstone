@@ -6,7 +6,7 @@
 </script>
 
 <DrillHeader code="B1" />
-<form method="POST" onsubmit={() => (busy = true)}>
+<form class="panel" method="POST" onsubmit={() => (busy = true)}>
 	<label for="w">Word</label>
 	<input id="w" class="big-input" name="word" value={data.word} required autocapitalize="off" />
 	<label for="s">Sentence you found it in</label>

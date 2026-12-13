@@ -274,16 +274,15 @@
 	<h1>Journal</h1>
 	<p class="flash warn">The journal folder is not mounted. Set <code>WS_JOURNAL_DIR</code> to your journal folder.</p>
 {:else}
-	<div class="bar-top row nowrap">
-		<a class="btn ghost sm" href={data.older ? href(data.older.id) : undefined} aria-disabled={!data.older} aria-label="Older entry"><ChevronLeft size={18} /></a>
-		<div class="title">
-			<div class="eyebrow">{data.entry.kind === 'voice' ? 'Voice journal' : data.isToday ? 'Tonight' : 'Journal'}</div>
-			<div class="day">{dayName(data.entry.day)}</div>
+	<div class="heading">
+		<div>
+			<div class="eyebrow">{data.entry.kind === 'voice' ? 'Voice journal' : data.isToday ? 'Tonight' : 'Library'}</div>
+			<h1>Journal</h1>
 		</div>
-		<a class="btn ghost sm" href={data.newer ? href(data.newer.id) : data.isToday ? undefined : href(data.today)} aria-disabled={!data.newer && data.isToday} aria-label="Newer entry"><ChevronRight size={18} /></a>
-		<span class="spacer"></span>
-		<button class="sm ghost" onclick={() => (showList = !showList)} aria-expanded={showList}><List size={16} /><span class="lbl">Entries</span></button>
-		<a class="btn sm" href="/journal/report"><FileText size={16} /><span class="lbl">Report</span></a>
+		<div class="row">
+			<button class="sm ghost" onclick={() => (showList = !showList)} aria-expanded={showList}><List size={16} /> Entries</button>
+			<a class="btn sm" href="/journal/report"><FileText size={16} /> Report</a>
+		</div>
 	</div>
 
 	{#if showList}
@@ -306,10 +305,15 @@
 
 	<div class="ed" class:with-help={help.open}>
 		<div class="ed-main">
+			<div class="bar-top row nowrap">
+				<a class="btn ghost sm" href={data.older ? href(data.older.id) : undefined} aria-disabled={!data.older} aria-label="Older entry"><ChevronLeft size={18} /></a>
+				<h2>{dayName(data.entry.day)}</h2>
+				<a class="btn ghost sm" href={data.newer ? href(data.newer.id) : data.isToday ? undefined : href(data.today)} aria-disabled={!data.newer && data.isToday} aria-label="Newer entry"><ChevronRight size={18} /></a>
+			</div>
 			{#if data.entry.editable}
 				<div class="tools row">
-					<button class="sm" onpointerdown={trackSel} onclick={() => openHelp('reword')} title="Select words first"><WandSparkles size={15} /> Other words</button>
-					<button class="sm" onpointerdown={trackSel} onclick={() => openHelp('find')}><Search size={15} /> Find a word</button>
+					<button class="sm ghost" onpointerdown={trackSel} onclick={() => openHelp('reword')} title="Select words first"><WandSparkles size={15} /> Other words</button>
+					<button class="sm ghost" onpointerdown={trackSel} onclick={() => openHelp('find')}><Search size={15} /> Find a word</button>
 					<span class="spacer"></span>
 					<span class="faint tiny num">
 						{words} words ·
@@ -331,7 +335,7 @@
 					bind:this={ta}
 					bind:value={text}
 					oninput={edited}
-			readonly={leaving}
+					readonly={leaving}
 					onblur={() => save()}
 					onselect={trackSel}
 					onkeyup={trackSel}
@@ -384,29 +388,39 @@
 {/if}
 
 <style>
-	.bar-top { gap: 6px; margin: 2px 0 10px; }
-	.bar-top a[aria-disabled='true'] { opacity: 0.3; pointer-events: none; }
-	.title { min-width: 0; }
-	.day { font-weight: 640; font-size: 1.08rem; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.ed-main { background: var(--panel); padding: 18px clamp(14px, 5cqi, 68px) 32px; border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+	.bar-top { justify-content: space-between; border-bottom: 1px solid var(--line-soft); padding-bottom: 10px; }
+	.bar-top a { width: 44px; min-height: 44px; padding: 0; }
+	.bar-top a[aria-disabled='true'] { pointer-events: none; }
+	h2 { margin: 4px 0 0; text-align: center; }
+	.tools button { padding-inline: 8px; color: var(--accent); }
+	.tools .num { font-family: var(--mono); }
 	.entries { max-height: 55vh; overflow: auto; }
-	.entries summary { cursor: pointer; padding: 6px 2px; }
-	.entries .list-item { padding: 8px 6px; }
-	.entries .list-item.cur { background: var(--accent-soft); border-radius: 8px; }
-	.tools { margin: 4px 0 8px; gap: 6px; }
+	.entries .list-item { padding: 10px; }
+	.entries .list-item.cur { background: var(--accent-soft); border-radius: var(--radius-sm); }
+	.tools { margin: 8px -6px 20px; gap: 4px; }
 	.page {
-		display: block; width: 100%; min-height: 55vh; background: var(--panel); border: 1px solid var(--control); border-radius: var(--radius);
-		padding: 18px 20px; font-size: 1.06rem; line-height: 1.75; resize: none; overflow: hidden;
+		display: block; width: 100%; min-height: 55vh; border: 0; border-radius: 0;
+		background: repeating-linear-gradient(transparent 0 calc(1.7em - 1px), var(--line-soft) calc(1.7em - 1px) 1.7em) local;
+		padding: 0; font: 410 clamp(1.2rem, 3cqi, 1.45rem)/1.7 var(--serif); resize: none; overflow: auto;
 	}
-	.page.voice { white-space: pre-wrap; color: var(--muted); font-size: 0.98rem; overflow: auto; }
+	.page:focus { box-shadow: none; outline: 2px solid var(--accent); outline-offset: 6px; }
+	.page.voice { white-space: pre-wrap; color: var(--muted); }
+	@container (max-width: 520px) {
+		.heading { gap: 4px; }
+		.heading .row, .tools { gap: 2px; }
+		.tools button { font-size: .82rem; padding-inline: 4px; gap: 5px; }
+		.tools .num { width: 100%; padding-left: 6px; font-size: .75rem; }
+		.heading .sm { padding-inline: 8px; }
+		h2 { font-size: 1.22rem; }
+	}
 	/* Wide screens: the help panel is a second column beside the page. Narrower: a sheet over the bottom of the screen. */
 	.help { position: fixed; z-index: 20; left: 8px; right: 8px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px); max-height: 50vh; overflow: auto; margin: 0; }
 	@media (min-width: 861px) { .help { bottom: 12px; max-width: 640px; margin: 0 auto; } }
-	@media (min-width: 1100px) {
-		:global(main:has(.ed.with-help)) { max-width: 1220px; }
+	@container (min-width: 840px) {
 		.ed.with-help { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
 		.help { position: sticky; top: 72px; left: auto; right: auto; bottom: auto; max-width: none; max-height: min(70vh, 640px); }
 	}
-	@media (max-width: 480px) { .lbl { display: none; } }
 	.opts { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 	.opt { display: flex; align-items: center; gap: 6px; }
 	.use { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 0; padding: 8px 12px; }

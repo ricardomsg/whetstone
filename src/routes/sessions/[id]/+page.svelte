@@ -72,9 +72,10 @@
 	const latest = $derived(data.notes[0]);
 </script>
 
+<a class="back" href="/sessions">← Work sessions</a>
 <h1>{s.title ?? s.id.slice(0, 8)}</h1>
 <p class="muted small">{s.projectPath ?? ''}{s.source === 'claude_code' ? ` · Claude Code ${s.id.slice(0, 8)}` : ''}</p>
-<div class="row" data-sveltekit-preload-data="off">
+<div class="row modes" data-sveltekit-preload-data="off">
 	<a class="btn" class:primary={mode === 'note'} href="/sessions/{s.id}?note=1">Write a note</a>
 	{#if data.prompting}<a class="btn" class:primary={mode === 'drill'} href="/sessions/{s.id}?resume=1">Resume drill</a>{:else}<button disabled>Resume drill</button>{/if}
 	<a class="btn" class:primary={mode === 'view'} href="/sessions/{s.id}">Notes</a>
@@ -129,3 +130,10 @@
 		<p class="muted">No notes yet.</p>
 	{/each}
 {/if}
+<style>
+	.modes { margin: 18px 0; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+	@container (max-width: 430px) {
+		.modes { gap: 4px; }
+		.modes .btn, .modes button { flex: 1 1 auto; font-size: .8rem; padding-inline: 5px; }
+	}
+</style>

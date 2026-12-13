@@ -23,7 +23,7 @@
 <a class="btn ghost sm" href="/threads">Conversations</a>
 <h1>Conversation recap</h1>
 <Guidance code="C1" />
-<form onsubmit={save}>
+<form class="panel" onsubmit={save}>
 	<label for="person">Person or group</label><input id="person" bind:value={person} maxlength="120" required placeholder="Initials or a label are fine" />
 	<label for="topic">Topic</label><input id="topic" bind:value={topic} maxlength="240" required />
 	<div class="row" style="margin-top:12px"><label for="recap">What happened?</label><span class="spacer"></span>{#if endsAt}<Countdown {endsAt} label="Two-minute recap: " />{/if}</div>

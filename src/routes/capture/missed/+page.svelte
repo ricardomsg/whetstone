@@ -8,7 +8,7 @@
 <DrillHeader code="A8" guide={false} />
 <h2 style="margin-top:4px">Missing in Portuguese</h2>
 <p class="muted small">Only the English word came while you were speaking Portuguese? Save it here. You try to find the Portuguese straight away, before seeing it, and it comes back in later rounds, and in Review when the answer is one word.</p>
-<form method="POST" onsubmit={() => (busy = true)}>
+<form class="panel" method="POST" onsubmit={() => (busy = true)}>
 	<label for="cue">The English word or phrase</label>
 	<input id="cue" name="cue" required placeholder="e.g. deadline, to follow up, awkward" autocomplete="off" autocapitalize="off" />
 	<label for="ctx">What you were trying to say <span class="faint">(optional, in English or Portuguese)</span></label>
