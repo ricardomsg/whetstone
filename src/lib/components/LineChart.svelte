@@ -3,7 +3,7 @@
 	let { labels, series, yMax = 100, yMin = 0, unit = '', title = '' }: { labels: string[]; series: Series[]; yMax?: number; yMin?: number; unit?: string; title?: string } = $props();
 	const uid = $props.id();
 	const colors = ['var(--series-1)', 'var(--series-2)'];
-	const H = 180, L = 42, R = 22, T = 12, B = 27;
+	const H = 180, L = 42, R = 27, T = 12, B = 27;
 	let width = $state(400);
 	const W = $derived(Math.max(200, width));
 	const x = (i: number) => L + (labels.length <= 1 ? .5 : i / (labels.length - 1)) * (W - L - R);
@@ -13,6 +13,7 @@
 	const fmt = (v: number | null) => v == null ? '—' : `${Math.round(v * 10) / 10}${unit}`;
 	let hover = $state<number | null>(null);
 	function move(e: PointerEvent) {
+		if (!labels.length) return;
 		const r = (e.currentTarget as SVGElement).getBoundingClientRect();
 		const frac = ((e.clientX - r.left) / r.width * W - L) / (W - L - R);
 		hover = Math.round(Math.min(1, Math.max(0, frac)) * (labels.length - 1));

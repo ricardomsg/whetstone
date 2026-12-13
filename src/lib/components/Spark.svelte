@@ -1,16 +1,20 @@
 <script lang="ts">
-	// Sparkline: one series, no axes; the latest value is printed beside it by the caller.
+	// The parent prints the latest value. Leave breaks in the line wherever days are missing.
 	let { values, width = 110, height = 30 }: { values: (number | null)[]; width?: number; height?: number } = $props();
-	const pts = $derived(values.map((v, i) => ({ v, i })).filter((p) => p.v != null) as { v: number; i: number }[]);
-	const d = $derived.by(() => {
-		if (pts.length < 2) return '';
-		const n = values.length - 1 || 1;
-		return pts.map((p, k) => `${k ? 'L' : 'M'}${((p.i / n) * (width - 4) + 2).toFixed(1)},${(height - 3 - (p.v / 100) * (height - 6)).toFixed(1)}`).join('');
-	});
-	const last = $derived(pts.at(-1));
+	const points = $derived(values.flatMap((v, i) => v == null ? [] : [{
+		x: i / (values.length - 1 || 1) * (width - 6) + 3,
+		y: height - 3 - v / 100 * (height - 6),
+		start: values[i - 1] == null,
+		end: values[i + 1] == null
+	}]));
+	const path = $derived(points.map(p => `${p.start ? 'M' : 'L'}${p.x},${p.y}`).join(''));
 </script>
 
 <svg {width} {height} viewBox="0 0 {width} {height}" aria-hidden="true">
-	{#if d}<path {d} fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />{/if}
-	{#if last}<circle cx={(last.i / (values.length - 1 || 1)) * (width - 4) + 2} cy={height - 3 - (last.v / 100) * (height - 6)} r="3" fill="var(--series-1)" />{/if}
+	{#if path}<path d={path} fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />{/if}
+	{#each points as p, i}
+		{#if i === points.length - 1 || (p.start && p.end)}
+			<circle cx={p.x} cy={p.y} r={i === points.length - 1 ? 3 : 2} fill="var(--series-1)" />
+		{/if}
+	{/each}
 </svg>

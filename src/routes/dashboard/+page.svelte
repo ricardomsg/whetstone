@@ -4,7 +4,8 @@
 	import RecallChart from '$lib/components/RecallChart.svelte';
 	import { EXERCISES } from '$lib/content/exercises';
 	let { data } = $props();
-	const d = (s: string) => s.slice(5);
+	const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+	const d = (s: string) => day.format(new Date(s));
 	const dimsWithData = $derived(Object.keys(data.trends).filter((k) => data.trends[k].some((p: any) => p.n > 0)));
 	const pct = (v: number | null) => (v == null ? null : Math.round(v * 100));
 	const fl = $derived(data.fluency.slice(-30));
@@ -13,7 +14,7 @@
 
 <div class="heading">
 	<div><div class="eyebrow">Review</div><h1>Progress</h1></div>
-	<div class="range" aria-label="Range">
+	<div class="range" role="group" aria-label="Range">
 		{#each [7, 28, 90] as n}<a aria-current={data.days === n ? 'page' : undefined} href="?days={n}">{n} days</a>{/each}
 	</div>
 </div>
@@ -38,21 +39,23 @@
 </div>
 <div class="grid2 insights">
 	<section><h2>Where you struggle</h2>
-{#if data.weak.length}
-	<ol class="weak">{#each data.weak as w}<li><div class="bar"><i style:width={100 * w.failRate + '%'}></i></div><b>{w.label}</b> <span class="muted small">— {Math.round(w.failRate * 100)}% of {w.attempts} attempts needed help or scored under 60</span></li>{/each}</ol>
-{:else}<p class="muted">Needs at least five attempts in an area.</p>{/if}</section>
+		{#if data.weak.length}
+			<ol class="weak">{#each data.weak as w}<li><div class="bar"><i style:width={100 * w.failRate + '%'}></i></div><b>{w.label}</b> <span class="muted small">— {Math.round(w.failRate * 100)}% of {w.attempts} attempts needed help or scored under 60</span></li>{/each}</ol>
+		{:else}<p class="muted">Needs at least five attempts in an area.</p>{/if}
+	</section>
 	<section><h2>Benchmark</h2>
-{#if data.bench.length}
-	{#if data.bench.length >= 2}
-		<LineChart title="Benchmark scores" labels={data.bench.map((b) => localDate(b.startedAt, data.timezone).slice(5))} series={[{ name: 'Word retrieval', values: data.bench.map((b) => (b.results as any)?.WR ?? null) }, { name: 'Fluency', values: data.bench.map((b) => (b.results as any)?.FL ?? null) }]} />
-	{/if}
-	<table class="small results">
-		<thead><tr><th>Date</th><th>Lang</th><th>Set</th><th>Retrieval</th><th>Unaided</th><th>TOT rate</th><th>Fluency words</th><th>Precision</th></tr></thead>
-		<tbody>{#each data.bench as b}{@const r = b.results as any}<tr><td data-label="Date">{new Date(b.startedAt).toLocaleDateString('en-GB')}</td><td data-label="Lang">{b.lang}</td><td data-label="Set">{b.parallelSet}</td><td data-label="Retrieval">{r?.WR != null ? Math.round(r.WR) : '—'}</td><td data-label="Unaided">{pct(r?.unaidedRate) ?? '—'}%</td><td data-label="TOT rate">{pct(r?.totRate) ?? '—'}%</td><td data-label="Fluency words">{r?.fluencyValid != null ? Math.round(r.fluencyValid) : '—'}</td><td data-label="Precision">{r?.PR != null ? Math.round(r.PR) : '—'}</td></tr>{/each}</tbody>
-	</table>
-{:else}
-	<p class="muted">No benchmark yet. <a href="/benchmark">Take the first one</a>: it is the measure of real progress.</p>
-{/if}</section>
+		{#if data.bench.length}
+			{#if data.bench.length >= 2}
+				<LineChart title="Benchmark scores" labels={data.bench.map((b) => d(localDate(b.startedAt, data.timezone)))} series={[{ name: 'Word retrieval', values: data.bench.map((b) => (b.results as any)?.WR ?? null) }, { name: 'Fluency', values: data.bench.map((b) => (b.results as any)?.FL ?? null) }]} />
+			{/if}
+			<table class="small results">
+				<thead><tr><th>Date</th><th>Lang</th><th>Set</th><th>Retrieval</th><th>Unaided</th><th>TOT rate</th><th>Fluency words</th><th>Precision</th></tr></thead>
+				<tbody>{#each data.bench as b}{@const r = b.results as any}<tr><td data-label="Date">{new Date(b.startedAt).toLocaleDateString('en-GB')}</td><td data-label="Lang">{b.lang}</td><td data-label="Set">{b.parallelSet}</td><td data-label="Retrieval">{r?.WR != null ? Math.round(r.WR) : '—'}</td><td data-label="Unaided">{pct(r?.unaidedRate) ?? '—'}%</td><td data-label="TOT rate">{pct(r?.totRate) ?? '—'}%</td><td data-label="Fluency words">{r?.fluencyValid != null ? Math.round(r.fluencyValid) : '—'}</td><td data-label="Precision">{r?.PR != null ? Math.round(r.PR) : '—'}</td></tr>{/each}</tbody>
+			</table>
+		{:else}
+			<p class="muted">No benchmark yet. <a href="/benchmark">Take the first one</a>: it is the measure of real progress.</p>
+		{/if}
+	</section>
 </div>
 
 <h2>Vocabulary</h2>
@@ -65,21 +68,27 @@
 </div>
 <div class="grid2 charts">
 	<section class="panel"><h2>Tip-of-the-tongue rate in drills, by week</h2>
-<LineChart title="TOT rate" unit="%" labels={data.tot.map((w: any) => (w.weeksAgo ? `-${w.weeksAgo}w` : 'now'))} series={[{ name: 'English', values: data.tot.map((w: any) => pct(w.en)) }, { name: 'Português', values: data.tot.map((w: any) => pct(w.pt)) }]} />
-<p class="muted small">Real-life captures, last 12 weeks: {data.tot.reduce((a: number, w: any) => a + w.logEn, 0)} English, {data.tot.reduce((a: number, w: any) => a + w.logPt, 0)} Portuguese.</p></section>
+		{#if data.tot.some(w => w.en != null || w.pt != null)}
+			<LineChart title="TOT rate" unit="%" labels={data.tot.map((w: any) => (w.weeksAgo ? `-${w.weeksAgo}w` : 'now'))} series={[{ name: 'English', values: data.tot.map((w: any) => pct(w.en)) }, { name: 'Português', values: data.tot.map((w: any) => pct(w.pt)) }]} />
+		{:else}<p class="muted">No retrieval attempts in the last 12 weeks.</p>{/if}
+		<p class="muted small">Real-life captures, last 12 weeks: {data.tot.reduce((a: number, w: any) => a + w.logEn, 0)} English, {data.tot.reduce((a: number, w: any) => a + w.logPt, 0)} Portuguese.</p>
+	</section>
 	<section class="panel"><h2>Word Rush</h2>
-{#if fl.length}
-	<LineChart title="Fluency valid words" yMax={Math.max(30, ...fl.map(f => Math.max(f.valid, f.base ?? 0)))} labels={fl.map((f: any) => localDate(f.t, data.timezone).slice(5))} series={[{ name: 'Valid words', values: fl.map((f: any) => f.valid) }, { name: 'Your baseline', values: fl.map((f: any) => f.base) }]} />
-{:else}<p class="muted">No sprints yet.</p>{/if}</section>
+		{#if fl.length}
+			<LineChart title="Fluency valid words" yMax={Math.max(30, ...fl.map(f => Math.max(f.valid, f.base ?? 0)))} labels={fl.map((f: any) => d(localDate(f.t, data.timezone)))} series={[{ name: 'Valid words', values: fl.map((f: any) => f.valid) }, { name: 'Your baseline', values: fl.map((f: any) => f.base) }]} />
+		{:else}<p class="muted">No sprints yet.</p>{/if}
+	</section>
 	<section class="panel"><h2>Conversation recall</h2>
-{#if data.threadRecall.length}
-	<RecallChart points={data.threadRecall} />
-	<p class="small muted">Recall score (coverage and correctness) against time since the recap was captured, for attempts in the last {data.days} days. Different conversations vary in difficulty.</p>
-{:else}<p class="muted">Capture a <a href="/capture/recap">conversation recap</a>, confirm its key points and return when recall is due. Graded attempts appear here.</p>{/if}</section>
+		{#if data.threadRecall.length}
+			<RecallChart points={data.threadRecall} />
+			<p class="small muted">Recall score (coverage and correctness) against time since the recap was captured, for attempts in the last {data.days} days. Different conversations vary in difficulty.</p>
+		{:else}<p class="muted">Capture a <a href="/capture/recap">conversation recap</a>, confirm its key points and return when recall is due. Graded attempts appear here.</p>{/if}
+	</section>
 	<section class="panel"><h2>Resuming work</h2>
-{#if res.length}
-	<LineChart title="Resume scores" labels={res.map((r: any) => localDate(r.t, data.timezone).slice(5))} series={[{ name: 'Recall', values: res.map((r: any) => (r.exercise === 'D2' ? r.score : null)) }, { name: 'Note quality', values: res.map((r: any) => (r.exercise === 'D1' ? r.score : null)) }]} />
-{:else}<p class="muted">No notes or resume drills yet.</p>{/if}</section>
+		{#if res.length}
+			<LineChart title="Resume scores" labels={res.map((r: any) => d(localDate(r.t, data.timezone)))} series={[{ name: 'Recall', values: res.map((r: any) => (r.exercise === 'D2' ? r.score : null)) }, { name: 'Note quality', values: res.map((r: any) => (r.exercise === 'D1' ? r.score : null)) }]} />
+		{:else}<p class="muted">No notes or resume drills yet.</p>{/if}
+	</section>
 </div>
 <h2>Your state</h2>
 <p class="muted">Check-in days recorded: {data.state.days}. Correlations with sleep, energy, stress and exercise are planned.</p>
