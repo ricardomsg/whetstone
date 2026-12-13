@@ -239,18 +239,7 @@
 	.prompt .cue { font-size: 1.7rem; font-weight: 700; margin: 6px 0 4px; }
 	.hl { color: var(--text); font-style: normal; }
 	.aloud { margin: 14px 0 8px; }
-	.answer { display: flex; gap: 10px; }
-	.answer input { flex: 1; }
-	.ladder { margin-top: 16px; }
-	.rungs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+	.rungs { --columns: 3; }
 	.rung.wide { grid-column: 1 / -1; }
-	@media (max-width: 560px) { .rungs { grid-template-columns: 1fr 1fr; } }
-	.rung { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line-soft); min-height: 48px; }
-	.rung.used { border-color: rgba(226, 184, 107, 0.4); background: var(--warm-soft); }
-	.dot { width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center; font-size: 0.72rem; font-weight: 700; background: var(--panel-3); color: var(--muted); flex: none; }
-	.rung.used .dot { background: var(--warm); color: #2a1f08; }
-	.hint { font-weight: 600; font-size: 0.92rem; margin-top: 2px; overflow-wrap: anywhere; }
 	.result { margin-bottom: 14px; }
-	.facts { display: flex; gap: 24px; margin: 14px 0 4px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
-	.facts div { display: flex; flex-direction: column; }
 </style>

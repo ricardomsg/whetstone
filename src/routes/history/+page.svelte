@@ -45,7 +45,7 @@
 	</div>
 </div>
 
-<div class="chip-row scroll" style="margin:14px 0 6px">
+<div class="chip-row scroll" style="margin-top:14px;margin-bottom:6px">
 	<a class="chip" class:on={!data.filters.exercise} href={href({ ex: undefined })}>All</a>
 	{#each exs as e}<a class="chip" class:on={data.filters.exercise === e} href={href({ ex: e })}>{EXERCISES[e].title}{#if tot[e]}<span class="faint cnt">{tot[e].n}</span>{/if}</a>{/each}
 </div>
@@ -84,8 +84,8 @@
 
 <style>
 	.cov { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; margin-top: 10px; }
-	@media (max-width: 640px) { .cov { grid-template-columns: 1fr; } }
-	.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-left: -18px !important; margin-right: -18px !important; padding: 0 18px; }
+	@container (max-width: 600px) { .cov { grid-template-columns: 1fr; } }
+	.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding: 4px var(--gutter); scroll-padding-inline: var(--gutter); }
 	.scroll::-webkit-scrollbar { display: none; }
 	.scroll > * { flex: none; white-space: nowrap; }
 	.cnt { margin-left: 6px; }

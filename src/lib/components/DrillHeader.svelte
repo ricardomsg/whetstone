@@ -35,18 +35,19 @@
 <style>
 	.dh { display: flex; align-items: center; gap: 14px; margin: 4px 0 8px; }
 	.t { flex: 1; min-width: 0; }
-	.t h1 { margin: 0; font-size: 1.4rem; }
-	.info { padding: 6px 8px; }
+	.t h1 { margin: 0; font-size: clamp(1.35rem, 3vw, 1.65rem); }
+	.info { padding: 6px; width: 44px; min-height: 44px; }
 	.info.on { color: var(--accent); }
 	.game { border-bottom: 1px solid color-mix(in srgb, var(--game-colour) 30%, transparent); padding-bottom: 14px; }
 	.game h1 { color: var(--game-colour); }
 	.game-art { flex: none; object-fit: contain; }
 	.pitch { margin: 4px 0; }
-	@media (max-width: 480px) {
-		.dh.game { flex-wrap: wrap; gap: 10px; }
+	.prog { max-width: 100%; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+	.prog span { white-space: nowrap; }
+	@container (max-width: 540px) {
+		.dh { flex-wrap: wrap; gap: 10px; }
 		.game-art { width: 52px; height: 48px; }
-		.game .t { flex-basis: calc(100% - 114px); }
-		.game .prog { order: 1; width: 100%; flex-direction: row; align-items: center; }
+		.t { flex-basis: calc(100% - 116px); }
+		.prog { order: 1; width: 100%; flex-direction: row; align-items: center; }
 	}
-	.prog { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 </style>

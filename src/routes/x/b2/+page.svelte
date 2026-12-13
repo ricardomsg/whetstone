@@ -109,8 +109,6 @@
 
 <style>
 	.card .definition { font-size: 1.35rem; }
-	.answer { display: flex; gap: 10px; }
-	.answer input { flex: 1; }
 	.grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
 	@media (max-width: 480px) { .grades { grid-template-columns: 1fr 1fr; } }
 </style>

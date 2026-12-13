@@ -13,7 +13,7 @@
 
 <section aria-labelledby="games-heading">
 	<h2 id="games-heading">Games</h2>
-	<p class="muted small">{COUNT[games.length] ?? games.length} games you can play straight away, in English or European Portuguese.{#each Object.values(PAUSED) as note} {note}{/each}</p>
+	<p class="muted small">{COUNT[games.length] ?? games.length} games you can play straight away, in English or European Portuguese.{#each Object.values(PAUSED) as note}<span class="pause">{note}</span>{/each}</p>
 	<div class="games">
 		{#each games as game}
 			<article class="game" style:--game-colour={game.colour}>
@@ -82,12 +82,14 @@
 </section>
 
 <style>
+	.pause { display: block; margin-top: 4px; color: var(--faint); }
+	.game a:focus-visible { outline-offset: -3px; }
 	.daily-link { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; margin-top: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--accent-soft); color: var(--text); }
 	.daily-link span { display: block; margin-top: 2px; }
-	.games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
-	.game { display: flex; flex-direction: column; overflow: hidden; border-radius: 18px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--game-colour) 30%, var(--line)); }
+	.games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin-top: var(--gap); }
+	.game { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius); background: var(--panel); border: 1px solid color-mix(in srgb, var(--game-colour) 30%, var(--line)); }
 	.art { display: grid; place-items: center; background: radial-gradient(ellipse at center, color-mix(in srgb, var(--game-colour) 9%, transparent), transparent 75%); }
-	.art img { width: 175px; height: 140px; }
+	.art img { width: min(100%, 175px); height: 140px; object-fit: contain; }
 	.game-copy { flex: 1; padding: 0 16px 16px; }
 	.game h3 { font-size: 1.15rem; color: var(--game-colour); margin: 0 0 8px; }
 	.game p { font-size: 0.9rem; margin-bottom: 10px; }
@@ -107,14 +109,14 @@
 	.count { display: inline-block; margin-left: 10px; color: var(--accent); }
 	.settings-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: var(--text); padding: 12px 0; }
 	.settings-link span { flex: 1; }
-	@media (max-width: 640px) {
+	@container (max-width: 680px) {
 		.games { grid-template-columns: 1fr; }
 		.game { display: grid; grid-template-columns: 100px minmax(0, 1fr); }
 		.art img { width: 100px; height: 100px; }
 		.game-copy { padding: 18px 14px 16px 4px; }
 		.game h3 { font-size: 1.1rem; }
-		.langs { grid-column: 1 / -1; }
+		.langs, .setup { grid-column: 1 / -1; }
 		.lang { padding: 12px 16px; }
 	}
-	.setup { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line-soft); color: var(--muted); }
+	.setup { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line-soft); color: var(--muted); }
 </style>

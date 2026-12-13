@@ -155,6 +155,4 @@
 	.words { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; justify-content: flex-start; text-align: left; }
 	.wchip { padding: 4px 10px; border-radius: 99px; background: var(--panel-3); font-size: 0.88rem; }
 	.wchip.off { background: var(--bad-soft); color: var(--bad); text-decoration: line-through; }
-	.facts { display: flex; gap: 22px; margin: 14px 0 4px; padding-top: 12px; border-top: 1px solid var(--line-soft); flex-wrap: wrap; }
-	.facts div { display: flex; flex-direction: column; }
 </style>
