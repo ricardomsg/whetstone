@@ -32,15 +32,14 @@
 				<p class="muted">No sessions yet.</p>
 			{/each}
 		</div>
-<p class="muted small">{#if data.showingAll}Showing all {data.total}. <a href="/sessions">Show recent work only</a>{:else}Showing recent titled work sessions. <a href="/sessions?all=1">Show all {data.total}</a>, including automated agents.{/if}</p>
+		<p class="muted small">{#if data.showingAll}Showing all {data.total}. <a href="/sessions">Show recent work only</a>{:else}Showing recent titled work sessions. <a href="/sessions?all=1">Show all {data.total}</a>, including automated agents.{/if}</p>
 
-<h2 id="new-session">Something else</h2>
-<form method="POST" action="?/create" class="row create">
-	<input aria-label="Session title" name="title" placeholder="A meeting, a task, a thread…" style="flex:1" />
-	<button type="submit">New session</button>
-</form>
-{#if form?.error}<p class="flash bad">{form.error}</p>{/if}
-
+		<h2 id="new-session">Something else</h2>
+		<form method="POST" action="?/create" class="row create">
+			<input aria-label="Session title" name="title" placeholder="A meeting, a task, a thread…" style="flex:1" />
+			<button type="submit">New session</button>
+		</form>
+		{#if form?.error}<p class="flash bad">{form.error}</p>{/if}
 	</section>
 	<aside>
 		<form method="POST" action="?/toggle" class="panel">
@@ -49,10 +48,8 @@
 			<input type="hidden" name="on" value={data.prompting ? '0' : '1'} />
 			<button class="block" type="submit">{data.prompting ? 'Turn off' : 'Turn on'}</button>
 		</form>
-<p class="muted small">Desktop shortcut: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>N</kbd> (<kbd>Option</kbd> + <kbd>Shift</kbd> + <kbd>N</kbd> on Mac) opens a note for your most recently active work session. It stays inactive while you type in a field. <a href="/sessions/note">Write that note</a></p>
-{#if !data.transcripts}<p class="muted small">Claude Code sessions are not visible: WS_CLAUDE_PROJECTS_DIR is unset or not mounted.</p>{/if}
-
-
+		<p class="muted small">Desktop shortcut: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>N</kbd> (<kbd>Option</kbd> + <kbd>Shift</kbd> + <kbd>N</kbd> on Mac) opens a note for your most recently active work session. It stays inactive while you type in a field. <a href="/sessions/note">Write that note</a></p>
+		{#if !data.transcripts}<p class="muted small">Claude Code sessions are not visible: WS_CLAUDE_PROJECTS_DIR is unset or not mounted.</p>{/if}
 	</aside>
 </div>
 

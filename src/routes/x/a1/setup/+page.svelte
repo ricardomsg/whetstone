@@ -51,9 +51,13 @@
 
 <style>
 	.choices { gap: 10px; margin-top: 8px; }
-	.choices button { flex: 1; justify-content: center; }
+	.choices button { flex: 1; justify-content: center; padding-inline: 5px; gap: 5px; }
 	.choices button.on { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
-	.order { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 0.72rem; font-weight: 700; margin-right: 8px; }
+	.order { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 0.72rem; font-weight: 700; flex: none; }
 	.summary { margin: 14px 0 0; }
 	section { margin-bottom: 16px; }
+	@container (max-width: 360px) {
+		.choices { gap: 6px; }
+		.choices button { font-size: .865rem; }
+	}
 </style>

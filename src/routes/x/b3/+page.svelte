@@ -3,6 +3,7 @@
 	import { post } from '$lib/api';
 	import { onMount } from 'svelte';
 	import DrillHeader from '$lib/components/DrillHeader.svelte';
+	import Edge from '$lib/components/Edge.svelte';
 	import Feedback from '$lib/components/Feedback.svelte';
 
 	const lang = page.url.searchParams.get('lang') ?? undefined;
@@ -42,8 +43,8 @@
 	<div class="panel accent">
 		<div class="word-big">{cur.word}</div>
 		<p class="muted">{cur.definition}</p>
-		<div class="bar" style="margin-top:10px"><i style="width:{Math.min(100, (100 * cur.uses) / cur.goal)}%"></i></div>
-		<p class="tiny faint num">{cur.uses} of {cur.goal} correct uses · write {cur.need === 1 ? 'one sentence' : 'three sentences in different contexts'}</p>
+		<Edge done={res?.uses ?? cur.uses} total={cur.goal} />
+		<p class="tiny faint num">{res?.uses ?? cur.uses} of {cur.goal} correct uses{#if !res} · write {cur.need === 1 ? 'one sentence' : 'three sentences in different contexts'}{/if}</p>
 	</div>
 	{#if !res}
 		{#each sents as _, i}

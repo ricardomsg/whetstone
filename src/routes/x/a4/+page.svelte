@@ -100,7 +100,7 @@
 	.lbl { margin: 12px 0 6px; color: var(--muted); font-size: 0.88rem; font-weight: 500; }
 	mark { background: var(--warm-soft); color: var(--warm); padding: 0 4px; border-radius: 5px; border-bottom: 2px solid var(--warm); }
 	.alts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-	@container (max-width: 600px) { .alts { grid-template-columns: 1fr 1fr; } }
+	@container (max-width: 600px) { .alts { grid-template-columns: 1fr 1fr; } .alts input:last-child { grid-column: 1 / -1; } }
 	.refs { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 	.ref { display: flex; gap: 10px; align-items: flex-start; }
 	.mk { width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--good); margin-top: 1px; }

@@ -43,11 +43,12 @@
 	h1 :global(svg) { height: 1em; }
 	.entry { width: min(390px, 85%); align-self: center; justify-self: center; padding: 40px 0; }
 	@container (max-width: 760px) {
-		.wrap { display: block; }
-		.cover { height: clamp(150px, 32svh, 300px); align-content: center; }
-		.art { width: min(108%, 55svh); }
-		.cover p { display: none; }
-		.entry { margin: auto; padding-block: 32px; }
+		.wrap { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
+		.cover { display: contents; }
+		.art { display: grid; place-items: center; height: clamp(132px, 32svh, 300px); overflow: hidden; width: 100%; background: light-dark(#e8e7de, #292e30); }
+		.art :global(svg) { width: min(108%, 55svh); }
+		.cover p { grid-row: 3; place-self: end center; margin: 0 0 32px; text-align: center; font-size: 1.15rem; line-height: 1.35; color: var(--muted); max-width: 24ch; letter-spacing: -.01em; }
+		.entry { grid-row: 2; padding-block: 32px; }
 		h1 { margin-bottom: 24px; }
 		h1 :global(.wordmark) { font-size: 2rem; }
 	}

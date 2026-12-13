@@ -41,7 +41,7 @@
 		{#each points as point, index}
 			<div class="panel tight">
 				<label for="kind-{index}">Point {index + 1}</label>
-				<div class="row"><select id="kind-{index}" bind:value={point.kind}><option value="fact">Fact</option><option value="decision">Decision</option><option value="open">Open item / next step</option></select><button type="button" class="ghost sm" aria-label="Remove point {index + 1}" onclick={() => points = points.filter((_, i) => i !== index)} disabled={points.length <= 1}>Remove</button></div>
+				<div class="row point"><select id="kind-{index}" bind:value={point.kind}><option value="fact">Fact</option><option value="decision">Decision</option><option value="open">Open item / next step</option></select><button type="button" class="ghost sm" aria-label="Remove point {index + 1}" onclick={() => points = points.filter((_, i) => i !== index)} disabled={points.length <= 1}>Remove</button></div>
 				<textarea aria-label="Text for point {index + 1}" rows="2" bind:value={point.text} maxlength="600" required></textarea>
 			</div>
 		{/each}
@@ -52,3 +52,8 @@
 	<button class="ghost sm" style="margin-top:12px" onclick={() => archive(true)} disabled={busy}>Archive conversation</button>
 {/if}
 {#if message}<p class="flash bad">{message}</p>{/if}
+
+<style>
+	.point { justify-content: space-between; margin-bottom: 8px; }
+	select { flex: 1 1 185px; }
+</style>

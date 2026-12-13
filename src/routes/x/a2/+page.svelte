@@ -90,7 +90,7 @@
 {#if cur && !result}
 	<div class="panel prompt" class:running>
 		<div class="eyebrow">{cur.kind === 'semantic' ? 'Name things in this category' : 'Words starting with'}</div>
-		<div class="big">{cur.kind === 'letter' ? cur.prompt.toUpperCase() : cur.prompt}</div>
+		<div class="big" class:long={cur.prompt.split(/\s+/).some((word: string) => word.length > 10)} lang={lang}>{cur.kind === 'letter' ? cur.prompt.toUpperCase() : cur.prompt}</div>
 		{#if !running && !busy}
 			<button class="primary lg block" onclick={go}><Play size={18} /> Start 60 seconds</button>
 			{#if !bench}
@@ -105,7 +105,7 @@
 				<div class="bar" style="flex:1"><i style="width:{pct}%;{left <= 10 ? 'background:var(--warm)' : ''}"></i></div>
 				<span class="muted small num">{words.length} words</span>
 			</div>
-			<form class="answer" onsubmit={(e) => (e.preventDefault(), add())}>
+			<form class="answer" onsubmit={(e) => (e.preventDefault(), add(), input?.focus())}>
 				<input bind:this={input} class="big-input" bind:value={w} aria-label="Add a word" placeholder="Type a word…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" />
 				<button class="primary" type="submit" disabled={!w.trim()}>Add</button>
 			</form>
@@ -149,6 +149,10 @@
 <style>
 	.prompt { text-align: center; }
 	.big { font: 480 clamp(3rem, 11cqi, 5.2rem)/1.08 var(--serif); letter-spacing: -.04em; margin: 32px 0; }
+	@container (max-width: 560px) {
+		.big.long { font-size: clamp(1.75rem, 9.5cqi, 3rem); hyphens: auto; }
+	}
+	.running .answer { flex-direction: row; }
 	.running .big { margin: 16px 0; font-size: clamp(2rem, 7cqi, 3.2rem); }
 	.clock .bar { height: 10px; transform: skewX(-22deg); }
 	.clock .bar i { transition: width 1s linear; }
