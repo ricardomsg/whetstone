@@ -126,6 +126,8 @@
 	}
 
 	function onkey(e: KeyboardEvent) {
+		// The coach and navigation can stay open alongside a drill.
+		if (e.target instanceof Element && e.target.closest('nav, dialog')) return;
 		if (result && e.key === 'Enter') return go();
 		if (!cur || result) return;
 		if (e.altKey && e.key.toLowerCase() === 't') (e.preventDefault(), mark('tot'));
@@ -161,52 +163,52 @@
 		<p class="definition">{cur.item.cue}</p>
 		{#if cur.item.context}<p class="quote">“{before}<b class="hl">{cue}</b>{after}”</p>{/if}
 
-	{#if !needSentence}
-		<p class="small muted aloud">Say it out loud first, then type it.</p>
-		<form onsubmit={(e) => (e.preventDefault(), submit())} class="answer">
-			<input bind:this={input} aria-label="Your answer" class="big-input" bind:value={answer} placeholder={pt ? 'Em português…' : 'In English…'} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" lang={lang} />
-			<button class="primary lg" type="submit" disabled={busy || !answer.trim()} aria-label="Check"><ArrowRight size={20} /></button>
-		</form>
-		<div class="row self-report">
-			<button class="warm" onclick={() => mark('tot')} disabled={states.includes('tot')}>{states.includes('tot') ? 'On the tip of your tongue' : 'Tip of my tongue'} <span class="kbd">Alt T</span></button>
-			<button class="ghost" onclick={() => mark('dont_know')} disabled={states.includes('dont_know')}>I don't know it</button>
-		</div>
-		{#if msg}<p class="flash {msg.kind === 'bad' ? 'bad' : msg.kind === 'warn' ? 'warn' : ''} pop">{msg.text}</p>{/if}
-
-		<div class="ladder">
-			<div class="row">
-				<Lightbulb size={18} color="var(--warm)" />
-				<b>Hints</b>
-				<span class="spacer"></span>
-				{#if !windowOpen}<span class="muted small">keep trying</span><Countdown endsAt={cur.startedAt + cur.effortWindowMs} onend={() => (windowOpen = true)} />{/if}
-			</div>
-			<div class="rungs">
-				{#each LADDER as l, k}
-					<div class="rung" class:used={k < hints.length} class:wide={k === 0}>
-						<span class="dot num">{k + 1}</span>
-						<div style="min-width:0"><div class="tiny faint">{l}</div>{#if hints[k]}<div class="hint pop">{hints[k].text}</div>{/if}</div>
-					</div>
-				{/each}
-			</div>
-			<div class="row" style="margin-top:10px">
-				<button onclick={() => hint()} disabled={!windowOpen || busy}>{hints.length >= 4 ? 'Reveal' : `Hint ${hints.length + 1}`} <span class="kbd">Alt H</span></button>
-				<span class="spacer"></span>
-				{#if !windowOpen}<button class="ghost sm" onclick={() => hint(true)}><Eye size={14} /> Give up</button>{/if}
-			</div>
-			<p class="tiny faint" style="margin:8px 0 0">The first hint puts you in a {pt ? 'Portuguese' : 'English'} sentence; the rest give shape and sounds. Each costs 15 points.</p>
-		</div>
-	{:else}
-		<div class="panel accent pop">
-			<div class="eyebrow">{pt ? 'Em português' : 'In English'}</div>
-			<div class="word-big">{revealed}</div>
-			<p class="muted small">Say it out loud once. Then use it in a sentence of your own{pt ? ', in Portuguese' : ''}: producing it is what makes it stick.</p>
-			<form onsubmit={(e) => (e.preventDefault(), submitSentence())} class="answer">
-				<input bind:this={sInput} aria-label="Your sentence" bind:value={sentence} placeholder={pt ? 'A tua frase…' : 'Your sentence…'} autocomplete="off" enterkeyhint="send" lang={lang} />
-				<button class="primary" type="submit" disabled={busy || !sentence.trim()}>{busy ? 'Checking…' : 'Submit'}</button>
+		{#if !needSentence}
+			<p class="small muted aloud">Say it out loud first, then type it.</p>
+			<form onsubmit={(e) => (e.preventDefault(), submit())} class="answer">
+				<input bind:this={input} aria-label="Your answer" class="big-input" bind:value={answer} placeholder={pt ? 'Em português…' : 'In English…'} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" lang={lang} />
+				<button class="primary lg" type="submit" disabled={busy || !answer.trim()} aria-label="Check"><ArrowRight size={20} /></button>
 			</form>
-			{#if msg}<p class="flash {msg.kind === 'bad' ? 'bad' : ''}">{msg.text}</p>{/if}
-		</div>
-	{/if}
+			<div class="row self-report">
+				<button class="warm" onclick={() => mark('tot')} disabled={states.includes('tot')}>{states.includes('tot') ? 'On the tip of your tongue' : 'Tip of my tongue'} <span class="kbd">Alt T</span></button>
+				<button class="ghost" onclick={() => mark('dont_know')} disabled={states.includes('dont_know')}>I don't know it</button>
+			</div>
+			{#if msg}<p class="flash {msg.kind === 'bad' ? 'bad' : msg.kind === 'warn' ? 'warn' : ''} pop">{msg.text}</p>{/if}
+
+			<div class="ladder">
+				<div class="row">
+					<Lightbulb size={18} color="var(--warm)" />
+					<b>Hints</b>
+					<span class="spacer"></span>
+					{#if !windowOpen}<span class="muted small">keep trying</span><Countdown endsAt={cur.startedAt + cur.effortWindowMs} onend={() => (windowOpen = true)} />{/if}
+				</div>
+				<div class="rungs">
+					{#each LADDER as l, k}
+						<div class="rung" class:used={k < hints.length} class:wide={k === 0}>
+							<span class="dot num">{k + 1}</span>
+							<div style="min-width:0"><div class="tiny faint">{l}</div>{#if hints[k]}<div class="hint pop">{hints[k].text}</div>{/if}</div>
+						</div>
+					{/each}
+				</div>
+				<div class="row hint-actions">
+					<button onclick={() => hint()} disabled={!windowOpen || busy}>{hints.length >= 4 ? 'Reveal' : `Hint ${hints.length + 1}`} <span class="kbd">Alt H</span></button>
+					<span class="spacer"></span>
+					{#if !windowOpen}<button class="ghost sm" onclick={() => hint(true)}><Eye size={14} /> Give up</button>{/if}
+				</div>
+				<p class="tiny faint" style="margin:8px 0 0">The first hint puts you in a {pt ? 'Portuguese' : 'English'} sentence; the rest give shape and sounds. Each costs 15 points.</p>
+			</div>
+		{:else}
+			<div class="panel accent pop">
+				<div class="eyebrow">{pt ? 'Em português' : 'In English'}</div>
+				<div class="word-big">{revealed}</div>
+				<p class="muted small">Say it out loud once. Then use it in a sentence of your own{pt ? ', in Portuguese' : ''}: producing it is what makes it stick.</p>
+				<form onsubmit={(e) => (e.preventDefault(), submitSentence())} class="answer">
+					<input bind:this={sInput} aria-label="Your sentence" bind:value={sentence} placeholder={pt ? 'A tua frase…' : 'Your sentence…'} autocomplete="off" enterkeyhint="send" lang={lang} />
+					<button class="primary" type="submit" disabled={busy || !sentence.trim()}>{busy ? 'Checking…' : 'Submit'}</button>
+				</form>
+				{#if msg}<p class="flash {msg.kind === 'bad' ? 'bad' : ''}">{msg.text}</p>{/if}
+			</div>
+		{/if}
 	</section>
 {/if}
 

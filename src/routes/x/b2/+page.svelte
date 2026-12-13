@@ -64,6 +64,8 @@
 		next();
 	}
 	function onkey(e: KeyboardEvent) {
+		// The coach and navigation can stay open alongside a drill.
+		if (e.target instanceof Element && e.target.closest('nav, dialog')) return;
 		if (res && ['1', '2', '3', '4'].includes(e.key)) grade(Number(e.key));
 		if (res && e.key === 'Enter') grade(res.computedGrade);
 	}
@@ -81,22 +83,23 @@
 	<p class="flash">Nothing due. {cur.done} reviewed today.</p>
 	<a class="btn" href={ds ? '/today' : '/'}>Done</a>
 {:else if cur}
-	<div class="row small muted"><span class="num">{cur.done} of {cur.cap} today</span>{#if cur.sticky}<span class="tag bad">sticky word</span>{/if}{#if cur.tags.includes('tot_item')}<span class="tag warn">was on the tip of your tongue</span>{/if}</div>
-	<div class="panel card">
+	<div class="panel prompt">
+		<div class="row small muted progress"><span class="num">{cur.done} of {cur.cap} today</span>{#if cur.sticky}<span class="tag bad">sticky word</span>{/if}{#if cur.tags.includes('tot_item')}<span class="tag warn">was on the tip of your tongue</span>{/if}</div>
 		<div class="eyebrow">{cur.mode === 'gap' ? 'Fill the gap' : 'Produce the word'}{cur.pos ? ` · ${cur.pos}` : ''}</div>
 		<p class="definition">{cur.prompt}</p>
 		{#if cur.mode === 'gap'}<p class="muted small">{cur.definition}</p>{/if}
+		{#if !res}
+			<form class="answer" onsubmit={(e) => (e.preventDefault(), submit())}><input bind:this={input} aria-label="Your answer" class="big-input" bind:value={answer} placeholder="Type the word…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" /><button class="primary lg" type="submit" disabled={!answer.trim() || busy} aria-label="Check"><ArrowRight size={20} /></button></form>
+			{#if busy}<p class="muted small">Checking…</p>{:else if retry}<p class="flash warn">{retry.free ? retry.note : `Not it. ${retry.note ?? ''} Try again, take a hint, or reveal.`}</p>{/if}
+			<div class="row" style="margin-top:8px">
+				<button onclick={hint} disabled={busy}>{hints.length >= 4 ? 'Reveal' : `Hint ${hints.length + 1}`}</button>
+				<span class="spacer"></span>
+				<button class="ghost" disabled={busy} onclick={() => submit(true)}>Show the word</button>
+			</div>
+			{#if hints.length}<ol class="hints">{#each hints as h}<li><span class="muted">{h.label}:</span> {h.text}</li>{/each}</ol>{/if}
+		{/if}
 	</div>
-	{#if !res}
-		<form class="answer" onsubmit={(e) => (e.preventDefault(), submit())}><input bind:this={input} aria-label="Your answer" class="big-input" bind:value={answer} placeholder="Type the word…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" /><button class="primary lg" type="submit" disabled={!answer.trim() || busy} aria-label="Check"><ArrowRight size={20} /></button></form>
-		{#if busy}<p class="muted small">Checking…</p>{:else if retry}<p class="flash warn">{retry.free ? retry.note : `Not it. ${retry.note ?? ''} Try again, take a hint, or reveal.`}</p>{/if}
-		<div class="row" style="margin-top:8px">
-			<button onclick={hint} disabled={busy}>{hints.length >= 4 ? 'Reveal' : `Hint ${hints.length + 1}`}</button>
-			<span class="spacer"></span>
-			<button class="ghost" disabled={busy} onclick={() => submit(true)}>Show the word</button>
-		</div>
-		{#if hints.length}<ol class="hints">{#each hints as h}<li><span class="muted">{h.label}:</span> {h.text}</li>{/each}</ol>{/if}
-	{:else}
+	{#if res}
 		<div class="panel pop {res.correct ? 'accent' : 'bad'}">
 			<span class="tag {res.correct ? 'good' : 'bad'}">{res.correct ? 'Produced' : 'Not produced'}</span>
 			<div class="word-big" style="margin:6px 0">{res.target}</div>
@@ -108,6 +111,7 @@
 {/if}
 
 <style>
+	.progress { margin-bottom: 18px; }
 	.grades button { min-height: 52px; }
 	.grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
 	@container (max-width: 560px) { .grades { grid-template-columns: 1fr 1fr; } }

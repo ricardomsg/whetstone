@@ -48,7 +48,7 @@ To set it up, write `~/.config/whetstone/coach.json` as the collector describes,
 
 ## The chat
 
-Added 2026-12-02. Choose Coach in the sidebar or bottom bar to open the chat on any signed-in page. Alt+Shift+C (Option+Shift+C on Mac) opens and closes it, also while you type in a drill. How it is built is in the [design](design.md#the-chat).
+Added 2026-12-02. Choose Coach in the sidebar or bottom bar to open the chat on any signed-in page. Alt+Shift+C (Option+Shift+C on Mac) opens and closes it, also while you type in a drill. While the chat has focus, typing a number or pressing Enter cannot grade or advance the drill behind it. How it is built is in the [design](design.md#the-chat).
 
 - **Who answers.** Since 2026-12-12 it is the same coach that reviews your day each night. It has its review for today, the exercises it wrote and its notes about you, so you can ask it why it set something, tell it what you want, and expect the next review to know.
 - **What it is for.** Ask why something happened, say what you want from your training, or say what is wrong with the app: "why did I get 70 on that one?", "why this exercise?", "stop giving me farm vocabulary", "that definition fits two words".

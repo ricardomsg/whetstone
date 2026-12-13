@@ -187,6 +187,7 @@
 		};
 	});
 
+	const timestamp = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 	const LABEL = { coach: 'For your coach', code: 'For the app' }; // "coach" is on messages from before it kept notes
 	const STATUS: Record<string, string> = { open: 'waiting', started: 'a session has it', done: 'done', dropped: 'withdrawn' };
 </script>
@@ -208,7 +209,8 @@
 				<a class="small" href="/feedback" onclick={() => toggle(false)}>What I filed</a>
 			</div>
 		</header>
-		<div class="list" bind:this={list} aria-live="polite">
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users need a focus target for scrolling the conversation) -->
+		<div class="list" bind:this={list} role="log" aria-label="Conversation" tabindex="0">
 			{#if !messages.length}
 				<div class="hint">
 					<div class="eyebrow">Your coach</div>
@@ -219,13 +221,18 @@
 			{/if}
 			{#each messages as m (m.id)}
 				{#if m.role === 'user'}
-					<div class="me"><div class="bubble">{m.text}</div>{#if m.path}<div class="tiny faint">on {m.path}</div>{/if}</div>
+					<div class="me">
+						<div class="byline"><b>You</b> <time datetime={new Date(m.at).toISOString()}>{timestamp.format(m.at)}</time></div>
+						<div class="bubble">{m.text}</div>
+						{#if m.path}<div class="tiny faint">on {m.path}</div>{/if}
+					</div>
 				{:else if m.role === 'note'}
 					<div class="note small">{@html m.html}</div>
 				{:else if m.state === 'pending'}
-					<div class="them"><div class="bubble thinking"><i></i><i></i><i></i></div></div>
+					<div class="them"><div class="bubble thinking" role="status" aria-label="Coach is typing"><i></i><i></i><i></i></div></div>
 				{:else}
 					<div class="them">
+						<div class="byline"><b>Coach</b> <time datetime={new Date(m.at).toISOString()}>{timestamp.format(m.at)}</time></div>
 						<div class="bubble" class:failed={m.state === 'failed'}>{@html m.html}</div>
 						{#if m.noted?.length}
 							<a class="filed small" href="/notes" onclick={() => toggle(false)}><GraduationCap size={14} /><span><b>Noted</b> under {m.noted.map((n) => (n.startsWith('Log/') ? 'today\'s log' : n)).join(', ')}</span></a>
@@ -264,14 +271,19 @@
 	.links { gap: 18px; }
 	.links a { padding-block: 11px; font-weight: 550; }
 	.list { flex: 1; overflow-y: auto; padding: 20px; gap: 16px; overscroll-behavior: contain; }
+	.list:focus-visible { outline-offset: -3px; }
 	.hint { margin: auto 4px; }
 	.hint .eyebrow { color: var(--accent); }
 	.hint h2 { margin-top: 16px; font-size: 2rem; }
 	.hint p { margin-top: 14px; }
+	.byline { font-size: var(--tiny); color: var(--faint); }
+	.byline b { color: var(--text); margin-right: 6px; }
+	time { font-variant-numeric: tabular-nums; }
 	.me { align-self: flex-end; max-width: 88%; text-align: right; }
 	.them { align-self: flex-start; max-width: 94%; display: flex; flex-direction: column; gap: 6px; }
 	.bubble { padding: 9px 13px; border-radius: var(--radius); background: var(--bg); font-size: 1rem; line-height: 1.55; overflow-wrap: anywhere; text-align: left; }
-	.me .bubble { background: var(--accent-soft); border: 1px solid var(--accent-line); white-space: pre-wrap; }
+	.me .bubble { margin-block: 6px; background: var(--accent-soft); border: 1px solid var(--accent-line); white-space: pre-wrap; }
+	.them .bubble:not(.failed, .thinking) { border-radius: 0; border-left: 2px solid var(--accent); background: transparent; padding: 2px 0 2px 12px; }
 	.bubble.failed { border: 1px solid var(--warm-line); background: var(--warm-soft); }
 	.bubble :global(p) { margin: 0 0 6px; }
 	.bubble :global(p:last-child) { margin-bottom: 0; }
@@ -300,7 +312,7 @@
 	}
 	@media (max-width: 1099px) {
 		:global(html.chat-open) { overflow: hidden; }
-		:global(html.chat-open .workspace), :global(html.chat-open nav > :not(.chat)), :global(html.chat-open header:not(.chat header)) { visibility: hidden; }
+		:global(html.chat-open .skip), :global(html.chat-open .workspace), :global(html.chat-open nav > :not(.chat)), :global(html.chat-open header:not(.chat header)) { visibility: hidden; }
 		.chat { width: 100vw; border: 0; }
 		.list, header, .say { width: min(100%, 660px); margin-inline: auto; }
 	}
