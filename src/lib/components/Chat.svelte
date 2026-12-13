@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import { post } from '$lib/api';
-	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import MessageCircle from '@lucide/svelte/icons/message-circle-more';
 	import X from '@lucide/svelte/icons/x';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import GraduationCap from '@lucide/svelte/icons/graduation-cap';
@@ -13,6 +13,7 @@
 	type Msg = { id: string; role: 'user' | 'assistant' | 'note'; state: string; at: number; text: string; html: string | null; path: string | null; filed: Filed[]; noted?: string[] };
 
 	let open = $state(false);
+	let trigger: HTMLButtonElement;
 	let messages = $state<Msg[]>([]);
 	let waiting = $state(false);
 	let canStart = $state(false);
@@ -106,7 +107,10 @@
 			await load();
 			await bottom();
 			box?.focus();
-		} else schedule();
+		} else {
+			schedule();
+			trigger.focus({ preventScroll: true });
+		}
 	}
 
 	async function send() {
@@ -189,23 +193,29 @@
 
 <svelte:window onkeydown={shortcut} />
 
-{#if !open}
-	<button class="fab" onclick={() => toggle(true)} aria-label="Open the chat with your coach" title="Talk to your coach (Alt+Shift+C)">
-		<MessageCircle size={22} />
+<button bind:this={trigger} class="fab" aria-expanded={open} onclick={() => toggle()} aria-label="Open the chat with your coach" title="Talk to your coach (Alt+Shift+C)">
+		<MessageCircle size={20} /> Coach
 		{#if unread}<i class="dot" aria-label="New answer"></i>{/if}
 	</button>
-{:else}
+{#if open}
 	<aside class="chat" bind:this={panel} aria-label="Chat with your coach">
 		<header>
-			<b>Coach</b>
+			<div class="row"><MessageCircle size={21} color="var(--accent)" /><h2 class="spacer">Coach</h2>
+				<button class="ghost" onclick={() => toggle(false)} aria-label="Close the chat"><X size={20} /></button>
+			</div>
+			<div class="row links">
 			<a class="small" href="/notes" onclick={() => toggle(false)}>My notes on you</a>
 			<a class="small" href="/feedback" onclick={() => toggle(false)}>What I filed</a>
-			<span class="spacer"></span>
-			<button class="ghost sm" onclick={() => toggle(false)} aria-label="Close the chat"><X size={18} /></button>
+			</div>
 		</header>
 		<div class="list" bind:this={list} aria-live="polite">
 			{#if !messages.length}
-				<p class="muted small hint">I am the coach who reviews your day each night. Ask why something happened, tell me what you want from your training, or say what is wrong with the app. I can see the page you are on and what you have done here. What matters I keep in my notes, and what needs a change to the app goes to a session that can make it.</p>
+				<div class="hint">
+					<div class="eyebrow">Your coach</div>
+					<h2>What would you like to work on?</h2>
+					<p>I review your day each night. Ask why something happened, tell me what you want from your training, or say what is wrong with the app.</p>
+					<p class="muted small">I can see the page you are on and what you have done here. What matters I keep in my notes, and what needs a change to the app goes to a session that can make it.</p>
+				</div>
 			{/if}
 			{#each messages as m (m.id)}
 				{#if m.role === 'user'}
@@ -240,21 +250,27 @@
 {/if}
 
 <style>
-	.fab {
-		position: fixed; right: 18px; bottom: 20px; z-index: 20; width: 52px; height: 52px; min-height: 0; padding: 0; border-radius: 99px;
-		background: var(--panel-2); border-color: var(--line); color: var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-	}
-	.dot { position: absolute; top: 9px; right: 10px; width: 11px; height: 11px; border-radius: 99px; background: var(--warm); border: 2px solid var(--panel-2); }
+	.fab { order: 2; position: relative; flex: none; background: var(--panel); justify-content: flex-start; padding-inline: 13px; gap: 12px; }
+	.fab :global(svg), .fab[aria-expanded=true] { color: var(--accent); }
+	.dot { position: absolute; top: 9px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 	.chat {
-		position: fixed; top: 0; right: 0; height: 100dvh; z-index: 30; width: min(400px, 100vw); display: flex; flex-direction: column;
-		background: var(--panel); border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35);
+		position: fixed; top: 0; right: 0; height: 100dvh; z-index: 30; width: min(394px, 100vw); display: flex; flex-direction: column;
+		background: var(--panel); border-left: 1px solid var(--line); animation: slide .2s ease-out;
 	}
-	header { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line-soft); min-height: 56px; }
-	.list { flex: 1; overflow-y: auto; padding: var(--gap); display: flex; flex-direction: column; gap: 12px; overscroll-behavior: contain; }
-	.hint { margin: auto 6px; text-align: center; }
+	@keyframes slide { from { transform: translateX(14px); opacity: .4; } }
+	header { padding: 14px 18px 0; border-bottom: 1px solid var(--line-soft); }
+	header h2 { margin: 4px 0 0; }
+	header button { padding: 6px; width: 44px; margin-right: -10px; }
+	.links { gap: 18px; }
+	.links a { padding-block: 11px; font-weight: 550; }
+	.list { flex: 1; overflow-y: auto; padding: 20px; gap: 16px; overscroll-behavior: contain; }
+	.hint { margin: auto 4px; }
+	.hint .eyebrow { color: var(--accent); }
+	.hint h2 { margin-top: 16px; font-size: 2rem; }
+	.hint p { margin-top: 14px; }
 	.me { align-self: flex-end; max-width: 88%; text-align: right; }
 	.them { align-self: flex-start; max-width: 94%; display: flex; flex-direction: column; gap: 6px; }
-	.bubble { padding: 9px 13px; border-radius: var(--radius); background: var(--panel-3); font-size: 1rem; line-height: 1.55; overflow-wrap: anywhere; text-align: left; }
+	.bubble { padding: 9px 13px; border-radius: var(--radius); background: var(--bg); font-size: 1rem; line-height: 1.55; overflow-wrap: anywhere; text-align: left; }
 	.me .bubble { background: var(--accent-soft); border: 1px solid var(--accent-line); white-space: pre-wrap; }
 	.bubble.failed { border: 1px solid var(--warm-line); background: var(--warm-soft); }
 	.bubble :global(p) { margin: 0 0 6px; }
@@ -272,19 +288,25 @@
 	.filed span { flex: 1; min-width: 0; }
 	a.filed { text-decoration: none; }
 	.filed :global(svg) { flex: none; color: var(--accent); }
-	.filed.off { opacity: 0.5; text-decoration: line-through; }
+	.filed.off { text-decoration: line-through; }
 	.note { align-self: center; max-width: 94%; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); }
 	.note :global(p) { margin: 0 0 4px; }
 	.say { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line-soft); }
 	.say textarea { min-height: 46px; max-height: 40vh; resize: none; field-sizing: content; }
 	.say button { width: 46px; min-height: 46px; padding: 0; flex: none; border-radius: 99px; }
 	.flash { margin: 0 12px 8px; }
-	@media (min-width: 861px) {
-		:global(html.chat-open body) { padding-right: min(400px, 100vw); }
+	@media (min-width: 1100px) {
+		:global(html.chat-open body) { padding-right: 394px; }
+	}
+	@media (max-width: 1099px) {
+		.chat { box-shadow: 0 0 0 100vmax #10121466; }
+		:global(html.chat-open) { overflow: hidden; }
+		:global(html.chat-open .workspace), :global(html.chat-open nav > :not(.chat)), :global(html.chat-open header:not(.chat header)) { visibility: hidden; }
+		.chat { width: 100vw; border: 0; }
+		.list, header, .say { width: min(100%, 660px); margin-inline: auto; }
 	}
 	@media (max-width: 860px) {
-		.fab { top: 8px; bottom: auto; right: var(--gutter); width: 44px; height: 44px; box-shadow: none; background: var(--accent-soft); border-color: var(--accent-line); }
-		.chat { width: 100vw; border-left: 0; }
+		.fab { order: 0; justify-content: center; flex-direction: column; border: none; gap: 4px; color: var(--muted); font: 510 .72rem/1.3 var(--font); padding: 0; }
+		.fab :global(svg) { color: inherit; }
 	}
-	@media (prefers-reduced-motion: reduce) { .thinking i { animation: none; } }
 </style>

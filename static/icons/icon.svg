@@ -1,9 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#111315"/>
-  <g transform="rotate(-28 256 256)">
-    <rect x="96" y="214" width="320" height="96" rx="22" fill="#3a4148"/>
-    <rect x="96" y="214" width="320" height="30" rx="15" fill="#4b545c"/>
-  </g>
-  <path d="M150 360 L372 150 L388 166 L166 376 Z" fill="#7cc4a4"/>
-  <path d="M372 150 L404 132 L388 166 Z" fill="#e7e9ea"/>
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <rect width="64" height="64" fill="#222527"/>
+  <path fill="#faf7ef" d="M9 17h8l6 19 6-19h7L25 47h-6zm19 30 9-25 4 12-6 13z"/>
+  <path fill="#ff8458" d="M37 47 48 17h8L43 43z"/>
 </svg>

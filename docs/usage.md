@@ -2,13 +2,19 @@
 
 Open your Whetstone URL on a computer or phone. Over HTTPS on Android, "Add to home screen" installs it, and it then appears in the share menu.
 
+## Finding your way around
+
+Use the sidebar on a computer. On a phone, the bottom bar puts Home, Train, Words and Coach within reach. More opens Conversations, Sessions, Journal, History, Progress and Settings. On Home, each mark in the session bar represents one planned item. **Adjust** opens the language and duration controls and the coach’s review when available.
+
+**Settings → Appearance** follows your device by default. Choose Light or Dark to override it, or System to follow it again. The change is immediate and stays in this browser’s local storage, separate from the practice settings you save on the server.
+
 ## A day with it
 
 1. **Check-in.** The home screen nudges once a day. Six answers, all optional.
 2. **Today's session.** The home screen shows a plan for 15 minutes: due reviews, drills aimed at your weakest areas, and one rotation drill. Each step says why it was chosen. Change the length or language on the Today page. The review step takes every due card in either language, whatever language the session is set to, and it counts as finished once no card is left due or the daily review cap is reached, even if that is fewer than it first asked for.
 3. **Capture as life happens.**
-   - **A word on the tip of your tongue:** the "Tip of tongue" button, or `ww tot "the meaning"`. Only the meaning is required. If you have not found it yet, the app offers sound hints before any suggestion.
-   - **A new word while reading:** share the text to Whetstone from any Android app, or use "Word". Check the enrichment and confirm; it becomes a review card.
+   - **A word on the tip of your tongue:** the "Tip of my tongue" link, or `ww tot "the meaning"`. Only the meaning is required. If you have not found it yet, the app offers sound hints before any suggestion.
+   - **A new word while reading:** share the text to Whetstone from any Android app, or use "New word". Check the enrichment and confirm; it becomes a review card.
    - **Leaving a Claude Code session:** `ww note` in that session's directory, or "Resume note" on the Sessions page.
 4. **Coming back to a session.** `ww resume` prints the link, or open it from Sessions. You recall first, then see the note. Press "Back in flow" once you are working again. `ww resume off` or the switch on the Sessions page turns the drill off; the note is then shown straight away.
 5. **Benchmark.** Take the first one in week one, then every four weeks. About 15 minutes, one language at a time.
@@ -42,7 +48,7 @@ To set it up, write `~/.config/whetstone/coach.json` as the collector describes,
 
 ## The chat
 
-Added 2026-12-02. The round button at the bottom right of every page opens a chat with your coach. Alt+Shift+C (Option+Shift+C on Mac) opens and closes it, also while you type in a drill. How it is built is in the [design](design.md#the-chat).
+Added 2026-12-02. Choose Coach in the sidebar or bottom bar to open the chat on any signed-in page. Alt+Shift+C (Option+Shift+C on Mac) opens and closes it, also while you type in a drill. How it is built is in the [design](design.md#the-chat).
 
 - **Who answers.** Since 2026-12-12 it is the same coach that reviews your day each night. It has its review for today, the exercises it wrote and its notes about you, so you can ask it why it set something, tell it what you want, and expect the next review to know.
 - **What it is for.** Ask why something happened, say what you want from your training, or say what is wrong with the app: "why did I get 70 on that one?", "why this exercise?", "stop giving me farm vocabulary", "that definition fits two words".

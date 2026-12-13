@@ -3,7 +3,14 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-		<meta name="theme-color" content="#111315" />
+		<meta name="color-scheme" content="light dark" />
+		<script>
+			// Set the scheme before the first stylesheet or body can paint.
+			try {
+				const theme = localStorage.getItem('ws-theme');
+				if (theme === 'light' || theme === 'dark') document.documentElement.style.colorScheme = theme;
+			} catch {}
+		</script>
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="/icons/icon-192.png" />

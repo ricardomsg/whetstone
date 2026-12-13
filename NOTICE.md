@@ -2,6 +2,10 @@
 
 The code in this repository is under the [MIT License](LICENSE), except as stated here.
 
+## Typefaces
+
+Newsreader (The Newsreader Project Authors) and Inter (The Inter Project Authors) are bundled locally through Fontsource under the SIL Open Font License 1.1. See the [Newsreader licence](licenses/newsreader-OFL.txt) and [Inter licence](licenses/inter-OFL.txt).
+
 ## Word-frequency data
 
 Whetstone uses **wordfreq**, Copyright 2022 Robyn Speer ([repository](https://github.com/rspeer/wordfreq)). Version 3.1.1 is the build input. The upstream citation is: Robyn Speer. (2022). rspeer/wordfreq: v3.0 (v3.0.2). Zenodo. [doi:10.5281/zenodo.7199437](https://doi.org/10.5281/zenodo.7199437). Its code is under the Apache License 2.0 and its data files may be redistributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Its full notice and citations are kept unchanged in [licenses/wordfreq-NOTICE.md](licenses/wordfreq-NOTICE.md).

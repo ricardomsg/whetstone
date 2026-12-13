@@ -7,8 +7,14 @@
 	import Bookmark from '@lucide/svelte/icons/bookmark';
 	import Sun from '@lucide/svelte/icons/sun';
 	import MessagesSquare from '@lucide/svelte/icons/messages-square';
-	import Check from '@lucide/svelte/icons/check';
-	import Play from '@lucide/svelte/icons/play';
+	
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Sliders from '@lucide/svelte/icons/sliders-horizontal';
+	import Clock from '@lucide/svelte/icons/clock-3';
+	import Languages from '@lucide/svelte/icons/languages';
+	import Stone from '$lib/components/Stone.svelte';
+	import Edge from '$lib/components/Edge.svelte';
+	import Plan from '$lib/components/Plan.svelte';
 	import Flame from '@lucide/svelte/icons/flame';
 	import Trophy from '@lucide/svelte/icons/trophy';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -18,117 +24,69 @@
 	const greet = hour < 12 ? 'Good morning' : hour < 19 ? 'Good afternoon' : 'Good evening';
 	const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 	const done = (p: any) => Math.min(p.count, data.progress[`${p.exercise}:${p.lang}`] ?? 0);
-	const steps = $derived(data.plan.plan as any[]);
+	const steps = $derived(data.plan.plan);
 	const totalUnits = $derived(steps.reduce((a, p) => a + p.count, 0));
 	const doneUnits = $derived(steps.reduce((a, p) => a + done(p), 0));
 	const next = $derived(steps.find((p) => done(p) < p.count));
 	const link = (p: any) => `${p.href}&ds=${data.plan.id}&n=${Math.max(1, p.count - done(p))}`;
 	const capture = [
-		{ h: '/capture/word', t: 'New word', s: 'met while reading', i: BookOpen, c: 'VOC' },
-		{ h: '/capture/recap', t: 'Recap', s: 'a conversation to remember', i: MessagesSquare, c: 'TRP' },
-		{ h: '/checkin', t: 'Check-in', s: '', i: Sun, c: 'FL' }
+		{ h: '/capture/tot', t: 'Tip of my tongue', s: "Save a meaning while it’s fresh", i: MessageCircleQuestion },
+		{ h: '/sessions', t: 'Resume note', s: 'Choose a task before a break', i: Bookmark },
+		{ h: '/capture/word', t: 'New word', s: 'A word met while reading', i: BookOpen },
+		{ h: '/capture/recap', t: 'Recap', s: 'A conversation to remember', i: MessagesSquare },
+		{ h: '/capture/missed', t: 'Missing in Portuguese', s: 'Only the English came?', i: Languages }
 	];
 	const skills = $derived(data.snapshot.filter((s) => s.ratings.length || s.r7 != null));
 	const tone = (s: number | null) => (s == null ? '' : s >= 80 ? 'good' : s >= 50 ? 'warn' : 'bad');
 </script>
 
-<div class="row greeting">
+<div class="heading">
 	<div>
 		<div class="eyebrow">{today}</div>
 		<h1>{greet}{data.displayName ? `, ${data.displayName}` : ''}</h1>
 	</div>
-	<svg class="horizon" viewBox="0 0 240 72" aria-hidden="true">
-		<circle cx="158" cy="31" r="20" fill="var(--warm)" />
-		<path d="M12 61Q65 19 112 36T209 56L209 69H12Z" fill="#284943" />
-		<path d="M45 67Q89 62 138 37T235 68H45Z" fill="#37675c" />
-		<path d="M0 72Q55 34 120 52C186 74 197 32 240 72Z" fill="#1e3735" />
-		<g stroke="var(--accent)" fill="none" stroke-linecap="round">
-			<path d="M1 71Q55 34 120 52C186 74 197 32 239 71M114 49Q163 18 190 27" />
-			<path d="M87 15h8m-4-4v8m118-6h6m-3-3v6" />
-		</g>
-	</svg>
-	{#if data.streak}<span class="tag warn"><Flame size={13} /> {data.streak}-day streak</span>{/if}
+	{#if data.streak}<span class="row small streak"><Flame size={18} /> {data.streak}-day streak</span>{/if}
 </div>
 
-<section class="panel accent hero">
-	<div class="row session-head">
-		<div>
-			<div class="eyebrow">Today's session · {data.plan.minutes} min</div>
-			<h2 style="margin:4px 0 0">{doneUnits >= totalUnits && totalUnits ? 'Done for today' : doneUnits ? 'Keep going' : 'Ready when you are'}</h2>
+<section class="hero">
+	<div class="art"><Stone /></div>
+	<div class="session">
+		<div class="row small"><Clock size={16}/> {data.plan.minutes} min <span class="sep"></span> {doneUnits} of {totalUnits} done</div>
+		<h2>{doneUnits >= totalUnits && totalUnits ? 'Done for today' : "Today’s session"}</h2>
+		<Edge total={totalUnits} done={doneUnits} />
+		<div class="row actions">
+			{#if next}
+				<a class="btn primary" href={link(next)} aria-label="{doneUnits ? 'Continue' : 'Start'}: {EXERCISES[next.exercise].title}">{doneUnits ? 'Continue' : 'Start session'} <ArrowRight size={18}/></a>
+			{/if}
+			<a class="btn ghost" href="/today"><Sliders size={16}/> Adjust</a>
 		</div>
-		<a class="btn sm" href="/today">Adjust</a>
 	</div>
-	<div class="row progress">
-		<div class="bar"><i style="width:{totalUnits ? (100 * doneUnits) / totalUnits : 0}%"></i></div>
-		<div class="muted small num">{doneUnits} of {totalUnits} done</div>
-	</div>
-	<div class="steps">
-		{#each steps as p}
-			{@const m = EXERCISES[p.exercise]}
-			{@const d = done(p)}
-			<a class="step" class:done={d >= p.count} href={link(p)}>
-				<Ico icon={m.icon} skill={m.skill} size={40} />
-				<div style="flex:1;min-width:0">
-					<div class="row"><b>{m.title}</b><span class="tag">{langLabel(p.lang)}</span></div>
-					<div class="small muted">{p.reason}</div>
-				</div>
-				<span class="muted small num">{d}/{p.count}</span>
-				{#if d >= p.count}<span class="ok"><Check size={16} strokeWidth={3} /></span>{/if}
-			</a>
+</section>
+
+<div class="columns">
+	<section>
+		<div class="heading"><h2>Session plan</h2><a href="/today" class="small">View plan <ArrowRight size={15}/></a></div>
+		<Plan plan={data.plan} progress={data.progress} compact />
+		<div class="nudges">
+			{#if data.threadsDue}<a href="/threads"><MessagesSquare size={19} /><b>{data.threadsDue} conversation{data.threadsDue === 1 ? '' : 's'} due for recall</b><ChevronRight size={16} /></a>{/if}
+			<a href="/checkin"><Sun size={20} /><span><b>Check-in</b><span class="small muted">{data.checkin ? 'Done today' : 'Six quick answers for today'}</span></span><ChevronRight size={16} /></a>
+			{#if data.benchDue}<a href="/benchmark"><Trophy size={19} /><span><b>{data.lastBench ? 'Benchmark due' : 'First benchmark'}</b><span class="small muted">About 15 minutes, sets your baseline</span></span><ChevronRight size={16} /></a>{/if}
+		</div>
+	</section>
+	<section class="capture">
+		<h2>Quick capture</h2>
+		{#each capture as c}
+			<a href={c.h}><c.i size={19} /><span><b>{c.t}</b><span class="tiny muted">{c.s}</span></span><ChevronRight size={16} /></a>
 		{/each}
-	</div>
-	{#if next}
-		<a class="btn primary lg block" href={link(next)}><Play size={18} /> {doneUnits ? 'Continue' : 'Start'}: {EXERCISES[next.exercise].title}</a>
-	{/if}
-</section>
-
-<section aria-labelledby="daily-tools-heading" class="daily-tools">
-	<h2 id="daily-tools-heading">Use these during your day</h2>
-	<p class="muted small">One before a break, the other when a word won't come.</p>
-	<div class="grid2">
-		<article class="panel tool-focus">
-			<div class="row nowrap"><Ico icon={Bookmark} skill="TRA" /><span class="eyebrow">Before a work break</span></div>
-			<h3>Resume note</h3>
-			<p>Save where you stopped and the next concrete action. About a minute now gives you a place to restart.</p>
-			<p class="small muted">Choose your task, then tap Note. When you return, open the session's Notes.</p>
-			<a class="btn block" href="/sessions">Choose a work session <ChevronRight size={16} /></a>
-		</article>
-		<article class="panel tool-focus">
-			<div class="row nowrap"><Ico icon={MessageCircleQuestion} skill="WR" /><span class="eyebrow">When a word won't come</span></div>
-			<h3>Tip-of-the-tongue log</h3>
-			<p>Write the meaning you were reaching for while it is still fresh. You can save it without knowing the word.</p>
-			<p class="small muted">One sentence is enough to start. Come back to the log to resolve it and practise it later.</p>
-			<a class="btn block" href="/capture/tot">Capture a missing word <ChevronRight size={16} /></a>
-			<a class="btn block ghost" href="/capture/missed">Only the English came? Find it in Portuguese <ChevronRight size={16} /></a>
-		</article>
-	</div>
-</section>
-
-{#if !data.checkin || data.benchDue}
-	<div class="grid2">
-		{#if !data.checkin}<a class="panel tight nudge" href="/checkin"><Sun size={18} color="var(--warm)" /><span><b>Check in</b><br /><span class="small muted">Six quick answers for today</span></span><ChevronRight size={16} /></a>{/if}
-		{#if data.benchDue}<a class="panel tight nudge" href="/benchmark"><Trophy size={18} color="var(--warm)" /><span><b>{data.lastBench ? 'Benchmark due' : 'First benchmark'}</b><br /><span class="small muted">About 15 minutes, sets your baseline</span></span><ChevronRight size={16} /></a>{/if}
-	</div>
-{/if}
-
-<h2>Other tools</h2>
-{#if data.threadsDue}<a class="panel tight nudge" style="margin-bottom:12px" href="/threads"><MessagesSquare size={18} /><span><b>{data.threadsDue} conversation{data.threadsDue === 1 ? '' : 's'} due for recall</b></span><ChevronRight size={16} /></a>{/if}
-<div class="qa">
-	{#each capture as c}
-		<a href={c.h} class="qa-tile">
-			<Ico icon={c.i} skill={c.c} size={40} />
-			<b>{c.t}</b>
-			<span>{c.h === '/checkin' ? (data.checkin ? 'done today' : '30 seconds') : c.s}</span>
-		</a>
-	{/each}
+		{#if data.due || data.inbox || data.openTots}
+			<div class="pending small">
+				{#if data.due}<a href="/x/b2">{data.due} {data.due === 1 ? 'card' : 'cards'} due</a>{/if}
+				{#if data.inbox}<a href="/words">{data.inbox} {data.inbox === 1 ? 'word' : 'words'} to confirm</a>{/if}
+				{#if data.openTots}<a href="/tot">{data.openTots} word{data.openTots === 1 ? '' : 's'} still on the tip of your tongue</a>{/if}
+			</div>
+		{/if}
+	</section>
 </div>
-{#if data.due || data.inbox || data.openTots}
-	<p class="small muted" style="margin-top:10px">
-		{#if data.due}<a href="/x/b2">{data.due} {data.due === 1 ? 'card' : 'cards'} due</a>{/if}
-		{#if data.inbox} · <a href="/words">{data.inbox} {data.inbox === 1 ? 'word' : 'words'} to confirm</a>{/if}
-		{#if data.openTots} · <a href="/tot">{data.openTots} word{data.openTots === 1 ? '' : 's'} still on the tip of your tongue</a>{/if}
-	</p>
-{/if}
 
 {#if skills.length}
 	<div class="row" style="margin-top:26px"><h2 style="margin:0">Skills</h2><span class="spacer"></span><a class="small" href="/dashboard">Progress</a></div>
@@ -163,57 +121,53 @@
 {/if}
 
 <style>
-	.greeting { margin-bottom: calc(-1 * var(--gap)); }
-	.greeting > div { flex: 1; }
-	.horizon { order: 1; width: min(32%, 240px); margin-right: var(--inset); align-self: flex-end; }
-	.hero { background: linear-gradient(120deg, var(--accent-soft), transparent 80%), var(--panel); }
-	.hero h2 { font-size: clamp(1.25rem, 3vw, 1.5rem); }
-	.session-head { justify-content: space-between; }
-	.session-head .eyebrow { color: var(--accent); }
-	.progress { margin: 12px 0 4px; gap: 14px; }
-	.progress .bar { flex: 1; background: var(--line); }
-	.steps { margin-bottom: var(--gap); }
-	.step { display: flex; align-items: center; gap: 12px; padding: 14px 0; color: var(--text); }
-	.step + .step { border-top: 1px solid var(--line); }
-	.step:hover b { color: var(--accent); }
-	.step .row { gap: 4px 8px; margin-bottom: 2px; }
-	.step.done b { color: var(--muted); }
-	@container (max-width: 560px) {
-		.horizon { margin-right: 0; }
-		.greeting:has(.tag) .horizon { display: none; }
-		.greeting:has(.tag) { margin-bottom: 0; }
-		.step { gap: 8px; align-items: flex-start; }
-		.step > .num { padding-top: 2px; }
+	.streak { gap: 6px; color: var(--accent); font-weight: 580; }
+	.hero { position: relative; isolation: isolate; overflow: hidden; background: light-dark(#e8e7de, #292e30); border-radius: var(--radius); }
+	.art { position: absolute; z-index: -1; width: min(55%, 550px); right: 0; top: 50%; transform: translateY(-50%); }
+	.session { width: 52%; max-width: 500px; padding: clamp(24px, 4cqi, 46px); --track: light-dark(#c6c7bf, #52595a); }
+	.session h2 { font-size: clamp(2rem, 4.7cqi, 3.35rem); margin: 18px 0; letter-spacing: -.045em; }
+	.session .small { color: var(--muted); font-weight: 540; gap: 8px; }
+	.sep { height: 3px; width: 3px; border-radius: 50%; background: currentColor; margin: 0 3px; }
+	.actions { margin-top: 30px; gap: 8px; }
+	.actions .primary { gap: 18px; padding: 13px 20px; }
+	.actions .ghost { color: var(--text); }
+	.columns { margin-top: 38px; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 5cqi; }
+	h2 { margin: 0; }
+	.columns .heading { margin-bottom: 14px; }
+	.heading a { display: flex; align-items: center; gap: 6px; font-weight: 570; }
+	.capture h2 { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+	.capture > a, .nudges a { display: flex; align-items: center; gap: 14px; color: var(--text); padding-block: 13px; border-bottom: 1px solid var(--line-soft); }
+	.columns a:hover b, .columns a:hover :global(svg:first-child) { color: var(--accent); }
+	.columns a > span { flex: 1; }
+	.columns a > span span { display: block; }
+	.columns :global(svg) { color: var(--muted); }
+	.capture b, .nudges b { font-size: .94rem; font-weight: 610; }
+	.nudges { margin-top: 24px; padding-inline: 18px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--radius); }
+	.nudges a:last-child { border: 0; }
+	.nudges :global(svg:first-child) { color: var(--accent); }
+	.pending { display: grid; gap: 8px; margin-top: 16px; }
+	@container (max-width: 740px) {
+		.columns { grid-template-columns: 1fr; gap: 26px; margin-top: 26px; }
+		.session { width: 62%; }
+		.art { right: -9%; }
+		.actions .primary { padding-inline: 14px; gap: 8px; }
+		.actions .ghost { padding-inline: 6px; }
 	}
-	@container (max-width: 325px) {
-		.greeting { margin-bottom: 0; }
-		.horizon { display: none; }
-		.session-head .eyebrow { letter-spacing: 0.03em; }
-		.hero h2 { font-size: 1.125rem; }
-		.hero .btn { padding-inline: 8px; }
-		.hero .primary { font-size: 0.95rem; }
+	@container (max-width: 540px) {
+		.session { width: 100%; padding: 20px 16px 16px; }
+		.art { width: min(55%, 220px); right: -8%; top: -4px; transform: none; }
+		.session h2 { max-width: 7ch; font-size: 2rem; line-height: .96; margin: 10px 0 20px; }
+		.session .small { font-size: .8rem; gap: 4px; }
+		.actions { margin-top: 16px; }
+		.actions .primary { flex: 1; }
+		.actions .ghost { padding-inline: 10px; }
+		.nudges { padding-inline: 12px; }
+		.nudges a { gap: 10px; }
 	}
-	.ok { width: 26px; height: 26px; border-radius: 99px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); }
-	.nudge { display: flex; align-items: center; gap: 12px; color: var(--text); margin: 0; }
-	.nudge span { flex: 1; }
-	.daily-tools { margin: 32px 0 var(--gap); }
-	.daily-tools h2 { margin: 0 0 6px; }
-	.daily-tools .grid2 { margin-top: 12px; }
-	.tool-focus { display: flex; flex-direction: column; gap: 10px; margin: 0; }
-	.tool-focus h3 { font-size: 1.1rem; margin: 0; }
-	.tool-focus p { margin: 0; }
-	.tool-focus p + .btn { margin-top: auto; }
-	.qa { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); }
-	@container (max-width: 560px) {
-		.qa { grid-template-columns: 1fr; gap: 8px; }
-		.qa .qa-tile { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; }
-		.qa-tile :global(.ico-bubble) { grid-row: span 2; align-self: center; }
+	@container (max-width: 350px) {
+		.art { top: 16px; }
+		.actions :is(.primary, .ghost) { padding-inline: 5px; font-size: .88rem; }
 	}
-	.qa-tile { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line-soft); color: var(--text); transition: border-color 0.15s, transform 0.1s; }
-	.qa-tile:hover { border-color: var(--accent); color: var(--text); }
-	.qa-tile:active { transform: scale(0.98); }
-	.qa-tile b { font-size: 0.95rem; margin-top: 4px; }
-	.qa-tile span { font-size: var(--tiny); color: var(--muted); }
 	.skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--gap); margin-top: 12px; }
 	.skill { margin: 0; color: var(--text); }
 	.skill:hover { color: var(--text); border-color: var(--line); }

@@ -1,28 +1,40 @@
 <script lang="ts">
 	import '@fontsource-variable/inter';
+	import '@fontsource-variable/newsreader/standard.css';
 	import '../app.css';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import House from '@lucide/svelte/icons/house';
-	import Target from '@lucide/svelte/icons/target';
-	import NotebookPen from '@lucide/svelte/icons/notebook-pen';
-	import FolderGit from '@lucide/svelte/icons/folder-git-2';
+	import Layers from '@lucide/svelte/icons/layers';
+	import Book from '@lucide/svelte/icons/book-open';
+	import Pen from '@lucide/svelte/icons/notebook-pen';
+	import Folder from '@lucide/svelte/icons/folder';
+	import Messages from '@lucide/svelte/icons/messages-square';
 	import History from '@lucide/svelte/icons/history';
 	import ChartLine from '@lucide/svelte/icons/chart-line';
 	import Settings from '@lucide/svelte/icons/settings';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import X from '@lucide/svelte/icons/x';
 	import Chat from '$lib/components/Chat.svelte';
+	import Brand from '$lib/components/Brand.svelte';
 	let { children } = $props();
 	const tabs = [
-		{ h: '/', l: 'Home', i: House, m: ['/'] },
-		{ h: '/journal', l: 'Journal', i: NotebookPen, m: ['/journal'] },
-		{ h: '/drills', l: 'Train', i: Target, m: ['/drills', '/x/', '/today', '/benchmark', '/tot', '/words', '/capture', '/checkin', '/threads'] },
-		{ h: '/sessions', l: 'Sessions', i: FolderGit, m: ['/sessions'] },
-		{ h: '/history', l: 'History', i: History, m: ['/history', '/attempts'] },
-		{ h: '/dashboard', l: 'Progress', i: ChartLine, m: ['/dashboard'] }
+		{ h: '/', l: 'Home', i: House, group: 'Practice', m: ['/', '/today', '/checkin'] },
+		{ h: '/drills', l: 'Train', i: Layers, m: ['/drills', '/x/', '/benchmark'] },
+		{ h: '/words', l: 'Words', i: Book, group: 'Library', m: ['/words', '/tot', '/capture/word', '/capture/tot', '/capture/missed'] },
+		{ h: '/threads', l: 'Conversations', i: Messages, m: ['/threads', '/capture/recap'] },
+		{ h: '/sessions', l: 'Sessions', i: Folder, m: ['/sessions'] },
+		{ h: '/journal', l: 'Journal', i: Pen, m: ['/journal'] },
+		{ h: '/history', l: 'History', i: History, group: 'Review', m: ['/history', '/attempts'] },
+		{ h: '/dashboard', l: 'Progress', i: ChartLine, m: ['/dashboard'] },
+		{ h: '/settings', l: 'Settings', i: Settings, m: ['/settings'] }
 	];
-	const on = (t: (typeof tabs)[number]) => (t.h === '/' ? page.url.pathname === '/' : t.m.some((m) => page.url.pathname.startsWith(m)));
-	// By route, not pathname: an encoded spelling of /login reaches the same route and must also render without the app's links.
-	const bare = $derived(page.route.id === '/login');
+	const route = $derived(page.route.id ?? '');
+	const active = $derived(tabs.find((t) => t.m.some((m) => m === '/' ? route === m : route.startsWith(m))));
+	const bare = $derived(route === '/login');
+	const wide = $derived(['/', '/today', '/drills', '/journal', '/history', '/dashboard', '/settings', '/sessions', '/words'].includes(route));
+	let more = $state<HTMLDialogElement>();
+	afterNavigate(() => more?.close());
 	function shortcut(event: KeyboardEvent) {
 		if (bare || event.defaultPrevented || event.repeat || event.isComposing || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.code !== 'KeyN') return;
 		if (event.composedPath().some((target) => target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select, [role="textbox"]')))) return;
@@ -33,58 +45,69 @@
 
 <svelte:window onkeydown={shortcut} />
 
-{#if !bare}
-	<header class="top">
-		<div class="in">
-			<a class="brand" href="/" aria-label="Whetstone home">
-				<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect x="3" y="12" width="26" height="9" rx="3" transform="rotate(-28 16 16)" fill="#3a4148" /><path d="M8 24 L24 9 L25.5 10.5 L9.5 25.5 Z" fill="var(--accent)" /><path d="M24 9 L27 7.5 L25.5 10.5 Z" fill="#eceeef" /></svg>
-				<span>Whetstone</span>
-			</a>
-			<nav class="desk" aria-label="Main">
-				{#each tabs as t}<a href={t.h} class:on={on(t)}><t.i size={17} />{t.l}</a>{/each}
-			</nav>
-			<span class="spacer"></span>
-			<a class="gear" href="/settings" aria-label="Settings" class:on={page.url.pathname.startsWith('/settings')}><Settings size={20} /></a>
-		</div>
+{#snippet item(t: typeof tabs[number])}
+	<a href={t.h} class="destination" aria-current={active === t ? 'page' : undefined}><t.i size={19} />{t.l}</a>
+{/snippet}
+
+{#if bare}
+	<main class="bare">{@render children()}</main>
+{:else}
+	<a class="skip" href="#workspace">Skip to content</a>
+	<header>
+		<a href="/" aria-label="Whetstone home"><Brand /></a>
+		<a href="/settings" class="btn ghost" aria-label="Settings"><Settings size={20} /></a>
 	</header>
-{/if}
-<main>{@render children()}</main>
-{#if !bare}
-	<nav class="tabbar" aria-label="Main">
-		{#each tabs as t}<a href={t.h} class:on={on(t)}><t.i size={22} strokeWidth={on(t) ? 2.3 : 1.8} /><span>{t.l}</span></a>{/each}
+	<nav aria-label="Main">
+		<a class="brand" href="/" aria-label="Whetstone home"><Brand /></a>
+		{#each tabs as t, i}
+			{#if t.group}<span class="eyebrow">{t.group}</span>{/if}
+			<div class:extra={i >= 3} class:settings={t.h === '/settings'}>{@render item(t)}</div>
+		{/each}
+		<Chat />
+		<button class="destination more" class:selected={active && tabs.indexOf(active) >= 3} onclick={() => more?.showModal()} aria-haspopup="dialog"><Ellipsis size={21} />More</button>
 	</nav>
-	<Chat />
+	<dialog bind:this={more} aria-label="More destinations">
+		<div class="row"><h2 class="spacer">More</h2><button class="ghost" aria-label="Close menu" onclick={() => more?.close()}><X size={20} /></button></div>
+		{#each tabs.slice(3) as t}{@render item(t)}{/each}
+	</dialog>
+	<div class="workspace">
+		<main id="workspace" class:wide class:drill={route.startsWith('/x/')} tabindex="-1">{@render children()}</main>
+	</div>
 {/if}
 
 <style>
-	header.top { container-type: inline-size; position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line-soft); }
-	header .in { max-width: var(--content); margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 8px var(--gutter); min-height: 60px; }
-	.brand { display: flex; align-items: center; gap: 9px; color: var(--text); font-weight: 680; letter-spacing: -0.01em; font-size: 1.05rem; }
-	.brand:hover { color: var(--text); }
-	nav.desk { display: flex; gap: 2px; }
-	nav.desk a { display: flex; align-items: center; gap: 6px; color: var(--muted); padding: 8px 10px; min-height: 44px; border-radius: var(--radius-sm); font-size: var(--small); font-weight: 520; }
-	nav.desk a:hover { color: var(--text); background: var(--panel-2); }
-	nav.desk a.on { color: var(--accent); background: var(--accent-soft); }
-	.gear { color: var(--muted); display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-sm); flex: none; }
-	.gear:hover, .gear.on { color: var(--text); background: var(--panel-2); }
-	nav.tabbar { display: none; }
-	@container (max-width: 845px) {
-		nav.desk a :global(svg) { display: none; }
+	.skip { position: fixed; top: -10rem; left: 1rem; background: var(--panel); padding: 1rem; z-index: 40; }
+	.skip:focus { top: 1rem; }
+	header, .more { display: none; }
+	nav { position: fixed; inset: 0 auto 0 0; width: var(--rail); z-index: 10; display: flex; flex-direction: column; gap: 3px; padding: 30px 16px 18px; background: var(--rail-bg); border-right: 1px solid var(--line-soft); overflow-y: auto; }
+	.brand { margin: 0 8px 14px; }
+	.eyebrow { margin: 24px 12px 4px; font-size: .68rem; }
+	.destination { display: flex; align-items: center; gap: 13px; padding: 10px 13px; min-height: 44px; border-radius: var(--radius-sm); color: var(--muted); font-weight: 510; font-size: .94rem; }
+	.destination:hover { color: var(--text); background: var(--panel-2); }
+	.destination[aria-current], .selected { color: var(--accent); font-weight: 650; background: var(--accent-soft); }
+	.settings { margin-top: auto; padding-top: 20px; order: 1; }
+	.workspace { margin-left: var(--rail); }
+	main:focus { outline: none; }
+	dialog { width: 100%; max-width: 100%; margin: auto auto 0; padding: 12px var(--gutter) calc(20px + env(safe-area-inset-bottom)); background: var(--panel); color: var(--text); border: none; border-radius: 16px 16px 0 0; }
+	dialog[open] { animation: pop .15s ease-out; }
+	dialog::backdrop { background: #10131788; }
+	dialog h2 { margin: 0; }
+	dialog a { min-height: 50px; }
+	@media (min-width: 861px) and (max-height: 760px) {
+		nav { padding-block: 14px; }
+		.eyebrow { margin-top: 12px; }
+		.settings { padding-top: 4px; }
+		.brand { margin-bottom: 0; }
 	}
-	@container (max-width: 710px) {
-		header .in { flex-wrap: wrap; gap: 0; }
-		nav.desk { order: 1; width: 100%; overflow-x: auto; justify-content: safe space-between; }
-		nav.desk a { padding-inline: 6px; }
+	@media (min-width: 861px) {
+		nav .more { display: none; }
 	}
 	@media (max-width: 860px) {
-		nav.desk { display: none; }
-		.gear { margin-right: 50px; }
-		nav.tabbar {
-			display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-			height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
-			background: var(--panel); backdrop-filter: saturate(1.4) blur(12px); border-top: 1px solid var(--line-soft);
-		}
-		nav.tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--faint); font-size: clamp(0.625rem, 3vw, 0.75rem); font-weight: 560; }
-		nav.tabbar a.on { box-shadow: inset 0 2px var(--accent); color: var(--accent); }
+		header { display: flex; align-items: center; justify-content: space-between; padding: 6px var(--gutter); background: var(--rail-bg); border-bottom: 1px solid var(--line-soft); }
+		header .btn { padding: 8px; width: 44px; margin-right: -10px; }
+		nav { inset: auto 0 0; width: 100%; padding: 0 0 env(safe-area-inset-bottom); display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; border: 0; border-top: 1px solid var(--line); background: var(--panel); }
+		nav .destination { flex-direction: column; justify-content: center; gap: 4px; background: none; font-size: .72rem; height: var(--tabbar-h); line-height: 1.3; border: 0; border-radius: 0; padding: 0; }
+		nav .destination[aria-current], .selected { box-shadow: inset 0 2px var(--accent); }
+		nav .eyebrow, nav .extra, nav .brand { display: none; }
 	}
 </style>

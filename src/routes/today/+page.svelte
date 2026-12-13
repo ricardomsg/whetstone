@@ -1,50 +1,45 @@
 <script lang="ts">
-	import { EXERCISES, langLabel } from '$lib/content/exercises';
-	import Ico from '$lib/components/Ico.svelte';
-	import Check from '@lucide/svelte/icons/check';
+	import Plan from '$lib/components/Plan.svelte';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	let { data } = $props();
-	const done = (p: any) => Math.min(p.count, data.progress[`${p.exercise}:${p.lang}`] ?? 0);
 </script>
 
+<a href="/" class="back"><ArrowLeft size={16}/> Home</a>
 <h1>Today's session</h1>
 <p class="muted">{data.coached ? 'Built from what is due and what your coach chose after reading yesterday.' : 'Built from what is due, where you struggle, and what you have not practised lately.'}</p>
-{#if data.coachHtml}<details class="panel coach"><summary><b>What your coach saw</b></summary><div class="review">{@html data.coachHtml}</div></details>{/if}
-<form method="POST" action="?/rebuild" class="panel flat tight plan">
-	<div class="row">
-		<div class="chip-row">{#each [5, 15, 30] as m}<label class="choice"><input type="radio" name="minutes" value={m} checked={data.plan.minutes === m} /> {m} min</label>{/each}</div>
-		<div class="chip-row">{#each [['en', 'English'], ['pt-PT', 'Português'], ['mixed', 'Both']] as [v, l]}<label class="choice"><input type="radio" name="lang" value={v} checked={data.plan.lang === v} /> {l}</label>{/each}</div>
-		<button type="submit">Rebuild the plan</button>
-	</div>
-</form>
-{#each data.plan.plan as p, i}
-	{@const m = EXERCISES[p.exercise]}
-	{@const d = done(p)}
-	<div class="panel step" class:done={d >= p.count}>
-		<div class="row nowrap">
-			<Ico icon={m.icon} skill={m.skill} size={42} />
-			<div style="flex:1;min-width:0">
-				<div class="row title"><b>{i + 1}. {m.title}</b><span class="tag">{langLabel(p.lang)}</span><span class="faint small num">{d}/{p.count}</span></div>
-				<div class="small muted">{p.reason}</div>
-			</div>
-			{#if d >= p.count}<span class="ok"><Check size={16} strokeWidth={3} /></span>{:else}<a class="btn primary" href="{p.href}&ds={data.plan.id}&n={Math.max(1, p.count - d)}">{d ? 'Continue' : 'Start'}</a>{/if}
-		</div>
-	</div>
-{/each}
-{#if data.held}<form method="POST" action="?/release" class="row small muted"><span>Your coach is holding back {data.held} review card{data.held === 1 ? '' : 's'} as of little use for now.</span><button class="ghost sm" type="submit">Bring them back</button></form>{/if}
+{#if data.coachHtml}<details class="panel"><summary><b>What your coach saw</b></summary><div class="review">{@html data.coachHtml}</div></details>{/if}
+<div class="layout">
+	<section>
+		<h2>Session plan</h2>
+		<Plan plan={data.plan} progress={data.progress}/>
+		{#if data.held}<form method="POST" action="?/release" class="row small muted"><span>Your coach is holding back {data.held} review card{data.held === 1 ? '' : 's'} as of little use for now.</span><button class="ghost sm" type="submit">Bring them back</button></form>{/if}
+	</section>
+	<form method="POST" action="?/rebuild" class="panel">
+		<h2>Adjust plan</h2>
+		<fieldset>
+			<legend class="eyebrow">Session length</legend>
+			{#each [5, 15, 30] as m}<label class="choice"><input type="radio" name="minutes" value={m} checked={data.plan.minutes === m} /> {m} min</label>{/each}
+		</fieldset>
+		<fieldset>
+			<legend class="eyebrow">Language</legend>
+			{#each [['en', 'English'], ['pt-PT', 'Português'], ['mixed', 'Both']] as [v, l]}<label class="choice"><input type="radio" name="lang" value={v} checked={data.plan.lang === v} /> {l}</label>{/each}
+		</fieldset>
+		<button class="primary block" type="submit">Rebuild the plan</button>
+	</form>
+</div>
 
 <style>
-	.coach summary { cursor: pointer; }
-	.review :global(h2) { font-size: 1.05rem; margin-top: 16px; }
-	.review :global(ul) { padding-left: 20px; margin: 6px 0; }
-	.plan .row { justify-content: space-between; }
-	.title { gap: 4px 8px; margin-bottom: 4px; }
-	.step.done b { color: var(--muted); }
-	@container (max-width: 720px) {
-		.plan .chip-row, .plan button { width: 100%; }
-		.plan .choice { flex: 1; padding-inline: 4px; }
-		.plan .chip-row + .chip-row .choice:nth-child(2) { flex: 1.4; }
-		.step > .row { flex-wrap: wrap; align-items: flex-start; }
-		.step .btn { width: 100%; }
+	.review :global(ul) { padding-left: 20px; }
+	.layout { display: grid; grid-template-columns: 1fr minmax(345px, 38%); gap: 4cqi; margin-top: 34px; align-items: start; }
+	.panel, h2 { margin-top: 0; }
+	details.panel { margin-top: 16px; }
+	fieldset { border: 0; padding: 0; margin: 20px 0; display: flex; gap: 5px; flex-wrap: wrap; }
+	legend { margin-bottom: 8px; }
+	.choice { flex: 1; padding-inline: 4px; white-space: nowrap; }
+	@container (max-width: 770px) {
+		.layout { grid-template-columns: 1fr; margin-top: 20px; gap: 12px; }
+		.panel { grid-row: 1; }
+		fieldset { margin-block: 12px; }
 	}
-	.ok { width: 30px; height: 30px; border-radius: 99px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); flex: none; }
+	@container (max-width: 320px) { .choice { font-size: .82rem; } }
 </style>

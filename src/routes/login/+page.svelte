@@ -1,12 +1,17 @@
 <script lang="ts">
+	import Stone from '$lib/components/Stone.svelte';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Brand from '$lib/components/Brand.svelte';
 	let { data, form } = $props();
 </script>
 
 <div class="wrap">
-	<div class="panel card">
-		<svg viewBox="0 0 32 32" width="48" height="48" aria-hidden="true"><rect x="3" y="12" width="26" height="9" rx="3" transform="rotate(-28 16 16)" fill="#3a4148" /><path d="M8 24 L24 9 L25.5 10.5 L9.5 25.5 Z" fill="var(--accent)" /><path d="M24 9 L27 7.5 L25.5 10.5 Z" fill="#eceeef" /></svg>
-		<h1>Whetstone</h1>
-		<p class="muted">Communication is the skill of the century. Hone it like your sword.</p>
+	<div class="cover">
+		<div class="art"><Stone /></div>
+		<p>Communication is the skill of the century. <span>Hone it like your sword.</span></p>
+	</div>
+	<div class="entry">
+		<h1><Brand /></h1>
 		{#if data.continueTo}
 			<p>Tailscale has signed you in. Continue to open Whetstone.</p>
 			<!-- No preloading: hovering or touching must not load the destination. The click is a full, fresh navigation. -->
@@ -22,13 +27,28 @@
 			<label for="p">Passphrase</label>
 			<input id="p" name="passphrase" type="password" autocomplete="current-password" required />
 			{#if form?.error}<p class="flash bad">{form.error}</p>{/if}
-			<button class="primary lg block" type="submit" style="margin-top:14px">Enter</button>
+			<button class="primary lg block" type="submit" style="margin-top:14px">Enter <ArrowRight size={19}/></button>
 		</form>{/if}
 	</div>
 </div>
 
 <style>
-	.wrap { min-height: 80vh; display: grid; place-items: center; }
-	.card { width: min(380px, 100%); padding: 28px 24px; text-align: left; }
-	.card h1 { margin-top: 12px; }
+	.wrap { display: grid; grid-template-columns: 1fr 1fr; min-height: 100svh; }
+	.cover { background: light-dark(#e8e7de, #292e30); display: grid; align-content: space-between; justify-items: center; overflow: hidden; }
+	.art { width: 110%; }
+	.cover p { font: 470 clamp(2rem, 3.4vw, 4rem)/1.08 var(--serif); letter-spacing: -.035em; margin: 6vw; max-width: 20ch; }
+	.cover span { display: block; color: var(--accent); }
+	h1 { margin-bottom: 36px; }
+	h1 :global(.wordmark) { font-size: 2.45rem; }
+	h1 :global(svg) { height: 1em; }
+	.entry { width: min(390px, 85%); align-self: center; justify-self: center; padding: 40px 0; }
+	@container (max-width: 760px) {
+		.wrap { display: block; }
+		.cover { height: clamp(150px, 32svh, 300px); align-content: center; }
+		.art { width: min(108%, 55svh); }
+		.cover p { display: none; }
+		.entry { margin: auto; padding-block: 32px; }
+		h1 { margin-bottom: 24px; }
+		h1 :global(.wordmark) { font-size: 2rem; }
+	}
 </style>
