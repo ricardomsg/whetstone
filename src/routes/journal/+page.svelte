@@ -394,13 +394,13 @@
 	.entries .list-item.cur { background: var(--accent-soft); border-radius: 8px; }
 	.tools { margin: 4px 0 8px; gap: 6px; }
 	.page {
-		display: block; width: 100%; min-height: 55vh; background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--radius);
+		display: block; width: 100%; min-height: 55vh; background: var(--panel); border: 1px solid var(--control); border-radius: var(--radius);
 		padding: 18px 20px; font-size: 1.06rem; line-height: 1.75; resize: none; overflow: hidden;
 	}
 	.page.voice { white-space: pre-wrap; color: var(--muted); font-size: 0.98rem; overflow: auto; }
 	/* Wide screens: the help panel is a second column beside the page. Narrower: a sheet over the bottom of the screen. */
 	.help { position: fixed; z-index: 20; left: 8px; right: 8px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px); max-height: 50vh; overflow: auto; margin: 0; }
-	@media (min-width: 761px) { .help { bottom: 12px; max-width: 640px; margin: 0 auto; } }
+	@media (min-width: 861px) { .help { bottom: 12px; max-width: 640px; margin: 0 auto; } }
 	@media (min-width: 1100px) {
 		:global(main:has(.ed.with-help)) { max-width: 1220px; }
 		.ed.with-help { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }

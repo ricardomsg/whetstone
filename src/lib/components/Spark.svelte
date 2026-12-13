@@ -11,6 +11,6 @@
 </script>
 
 <svg {width} {height} viewBox="0 0 {width} {height}" aria-hidden="true">
-	{#if d}<path {d} fill="none" stroke="var(--series-1, #3987e5)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />{/if}
-	{#if last}<circle cx={(last.i / (values.length - 1 || 1)) * (width - 4) + 2} cy={height - 3 - (last.v / 100) * (height - 6)} r="3" fill="var(--series-1, #3987e5)" />{/if}
+	{#if d}<path {d} fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />{/if}
+	{#if last}<circle cx={(last.i / (values.length - 1 || 1)) * (width - 4) + 2} cy={height - 3 - (last.v / 100) * (height - 6)} r="3" fill="var(--series-1)" />{/if}
 </svg>

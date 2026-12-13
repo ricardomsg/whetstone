@@ -57,25 +57,34 @@
 {/if}
 
 <style>
-	header.top { position: sticky; top: 0; z-index: 10; background: rgba(14, 16, 18, 0.82); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line-soft); }
-	header .in { max-width: 820px; margin: 0 auto; display: flex; align-items: center; gap: 14px; padding: 8px 18px; min-height: 56px; }
+	header.top { container-type: inline-size; position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line-soft); }
+	header .in { max-width: var(--content); margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 8px var(--gutter); min-height: 60px; }
 	.brand { display: flex; align-items: center; gap: 9px; color: var(--text); font-weight: 680; letter-spacing: -0.01em; font-size: 1.05rem; }
 	.brand:hover { color: var(--text); }
 	nav.desk { display: flex; gap: 2px; }
-	nav.desk a { display: flex; align-items: center; gap: 7px; color: var(--muted); padding: 8px 11px; border-radius: 10px; font-size: 0.92rem; font-weight: 520; }
+	nav.desk a { display: flex; align-items: center; gap: 6px; color: var(--muted); padding: 8px 10px; min-height: 44px; border-radius: var(--radius-sm); font-size: var(--small); font-weight: 520; }
 	nav.desk a:hover { color: var(--text); background: var(--panel-2); }
-	nav.desk a.on { color: var(--text); background: var(--panel-2); }
-	.gear { color: var(--muted); display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; }
+	nav.desk a.on { color: var(--accent); background: var(--accent-soft); }
+	.gear { color: var(--muted); display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-sm); flex: none; }
 	.gear:hover, .gear.on { color: var(--text); background: var(--panel-2); }
 	nav.tabbar { display: none; }
-	@media (max-width: 760px) {
+	@container (max-width: 845px) {
+		nav.desk a :global(svg) { display: none; }
+	}
+	@container (max-width: 710px) {
+		header .in { flex-wrap: wrap; gap: 0; }
+		nav.desk { order: 1; width: 100%; overflow-x: auto; justify-content: safe space-between; }
+		nav.desk a { padding-inline: 6px; }
+	}
+	@media (max-width: 860px) {
 		nav.desk { display: none; }
+		.gear { margin-right: 50px; }
 		nav.tabbar {
-			display: grid; grid-template-columns: repeat(6, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+			display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
 			height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
-			background: rgba(14, 16, 18, 0.92); backdrop-filter: saturate(1.4) blur(12px); border-top: 1px solid var(--line-soft);
+			background: var(--panel); backdrop-filter: saturate(1.4) blur(12px); border-top: 1px solid var(--line-soft);
 		}
-		nav.tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--faint); font-size: 0.7rem; font-weight: 560; }
-		nav.tabbar a.on { color: var(--accent); }
+		nav.tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--faint); font-size: clamp(0.625rem, 3vw, 0.75rem); font-weight: 560; }
+		nav.tabbar a.on { box-shadow: inset 0 2px var(--accent); color: var(--accent); }
 	}
 </style>

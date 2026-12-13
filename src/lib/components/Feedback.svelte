@@ -82,6 +82,6 @@
 	.seg i.on.mid { background: var(--warm); }
 	.seg i.on.lo { background: var(--bad); }
 	.ev { line-height: 1.4; }
-	.tips { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); border: 1px solid rgba(124, 196, 164, 0.25); }
+	.tips { margin-top: 12px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--accent-soft); border: 1px solid var(--accent-line); }
 	.tips p { margin: 6px 0 0; }
 </style>

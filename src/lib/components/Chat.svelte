@@ -250,13 +250,13 @@
 		background: var(--panel); border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35);
 	}
 	header { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line-soft); min-height: 56px; }
-	.list { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; overscroll-behavior: contain; }
+	.list { flex: 1; overflow-y: auto; padding: var(--gap); display: flex; flex-direction: column; gap: 12px; overscroll-behavior: contain; }
 	.hint { margin: auto 6px; text-align: center; }
 	.me { align-self: flex-end; max-width: 88%; text-align: right; }
 	.them { align-self: flex-start; max-width: 94%; display: flex; flex-direction: column; gap: 6px; }
-	.bubble { padding: 9px 13px; border-radius: 14px; background: var(--panel-3); font-size: 0.93rem; line-height: 1.45; overflow-wrap: anywhere; text-align: left; }
-	.me .bubble { background: var(--accent-soft); border: 1px solid rgba(124, 196, 164, 0.25); white-space: pre-wrap; }
-	.bubble.failed { border: 1px solid rgba(226, 184, 107, 0.4); background: var(--warm-soft); }
+	.bubble { padding: 9px 13px; border-radius: var(--radius); background: var(--panel-3); font-size: 1rem; line-height: 1.55; overflow-wrap: anywhere; text-align: left; }
+	.me .bubble { background: var(--accent-soft); border: 1px solid var(--accent-line); white-space: pre-wrap; }
+	.bubble.failed { border: 1px solid var(--warm-line); background: var(--warm-soft); }
 	.bubble :global(p) { margin: 0 0 6px; }
 	.bubble :global(p:last-child) { margin-bottom: 0; }
 	.bubble :global(ul), .bubble :global(ol) { margin: 4px 0; padding-left: 20px; }
@@ -279,11 +279,11 @@
 	.say textarea { min-height: 46px; max-height: 40vh; resize: none; field-sizing: content; }
 	.say button { width: 46px; min-height: 46px; padding: 0; flex: none; border-radius: 99px; }
 	.flash { margin: 0 12px 8px; }
-	@media (min-width: 761px) {
+	@media (min-width: 861px) {
 		:global(html.chat-open body) { padding-right: min(400px, 100vw); }
 	}
-	@media (max-width: 760px) {
-		.fab { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 14px); right: 14px; width: 46px; height: 46px; }
+	@media (max-width: 860px) {
+		.fab { top: 8px; bottom: auto; right: var(--gutter); width: 44px; height: 44px; box-shadow: none; background: var(--accent-soft); border-color: var(--accent-line); }
 		.chat { width: 100vw; border-left: 0; }
 	}
 	@media (prefers-reduced-motion: reduce) { .thinking i { animation: none; } }
