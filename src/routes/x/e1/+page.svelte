@@ -14,9 +14,11 @@
 	let done = $state(0);
 	let busy = $state(false);
 	let err = $state('');
+	let pasted = $state<string[]>([]);
 
 	async function next() {
 		err = '';
+		pasted = [];
 		res = null;
 		answer = '';
 		cur = null;
@@ -30,11 +32,13 @@
 	async function submit() {
 		busy = true;
 		err = '';
+		pasted = [];
 		try {
 			res = await post('/api/e1', { action: 'submit', attemptId: cur.attemptId, answer });
 			done += 1;
 		} catch (e) {
 			err = String(e).replace('Error: ', '');
+			pasted = (e as { data?: { pasted?: string[] } }).data?.pasted ?? [];
 		}
 		busy = false;
 	}
@@ -49,11 +53,16 @@
 		<div class="row"><b>{cur.task.title}</b><span class="spacer"></span><span class="tiny faint num">about {cur.task.minutes} min</span></div>
 		<p class="pre">{cur.task.instruction}</p>
 		{#if cur.task.material}<blockquote class="pre">{cur.task.material}</blockquote>{/if}
-		{#if cur.task.kind === 'prompt'}<p class="small muted">An assistant that sees only your answer will say what it understood. {cur.task.hidden ? `It has to get ${cur.task.hidden === 1 ? 'one thing' : `${cur.task.hidden} things`} right, and you see ${cur.task.hidden === 1 ? 'it' : 'them'} after you submit. ` : ''}The task handed back as it stands is not graded. Grammar does not count.</p>{/if}
+		{#if cur.task.kind === 'prompt'}<p class="small muted">An assistant that sees only your answer will say what it understood. {cur.task.hidden ? `It has to get ${cur.task.hidden === 1 ? 'one thing' : `${cur.task.hidden} things`} right, and you see ${cur.task.hidden === 1 ? 'it' : 'them'} after you submit. ` : ''}Write the message yourself: quoting a figure or a detail is fine, but what you were given, pasted back with a line on top, is not graded. Grammar does not count.</p>{/if}
 		{#if cur.task.criteria.length}<p class="small muted">Judged on: {cur.task.criteria.join(' · ')}</p>
 		{:else if res && cur.task.hidden}<p class="small muted">The assistant had to get right: {res.criteria.join(' · ')}</p>{/if}
 	</div>
-	{#if err}<p class="flash bad">{err}</p>{/if}
+	{#if err}
+		<div class="flash bad">
+			<p>{err}</p>
+			{#if pasted.length}<p class="small">These lines are in your answer as they stand:</p><ul class="small">{#each pasted as l}<li>{l}</li>{/each}</ul>{/if}
+		</div>
+	{/if}
 	<label for="answer">Your answer</label>
 	<textarea id="answer" bind:value={answer} rows="6" readonly={!!res}></textarea>
 	{#if !res}

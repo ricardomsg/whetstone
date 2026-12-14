@@ -76,6 +76,21 @@ export function isCopy(answer: string, instruction: string, material: string): b
 	return copiedShare(answer, [instruction, material]) >= 0.75 && copiedShare(material || instruction, [answer]) >= 0.75;
 }
 
+/**
+ * The lines of the material an answer holds as they stand, so a refused answer can be shown what counted as pasted. A
+ * line of prose, over 25 words, is taken a sentence at a time; a single word is never listed.
+ */
+export function pastedLines(answer: string, material: string): string[] {
+	const sentences = (l: string) => (squash(l).split(' ').length > 25 ? l.split(/(?<=[.!?])\s+(?=\S)/) : [l]);
+	const pieces = material.split('\n').flatMap((l) => sentences(l.trim())).map((l) => l.trim().replace(/^[-*•]\s+/, ''));
+	const all = ` ${squash(answer)} `;
+	// a note of two words is shorter than a run, so it counts when it stands whole in the answer
+	return pieces.filter((l) => {
+		const n = squash(l).split(' ').filter(Boolean).length;
+		return n >= 3 ? copiedShare(l, [answer]) >= 0.75 : n === 2 && all.includes(` ${squash(l)} `);
+	});
+}
+
 /** Keep only known, unpaused exercises, one step per exercise and language, with counts and items inside what was offered (id → "exercise:lang"). Takes anything. */
 export function safeSteps(raw: unknown, paused: Record<string, string>, offered: Map<string, string>): CoachStep[] {
 	const out: CoachStep[] = [];

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { error } from '@sveltejs/kit';
-import { isCopy, oneLine, plain, taskShown, type CoachTask } from '$lib/core/coach';
+import { isCopy, oneLine, pastedLines, plain, taskShown, type CoachTask } from '$lib/core/coach';
 import { localDate } from '$lib/server/dates';
 import { check } from '../judge/run';
 import { sqlite } from '../db';
@@ -74,6 +74,8 @@ const SYSTEM = `You are a language coach grading one exercise you set. You get t
 - Portuguese means European Portuguese. Write in the task's language.
 Reply with: {"scores": [{"criterion": "", "score": 3, "why": ""}], "verdict": "", "corrections": [{"yours": "", "better": "", "why": ""}], "example": "", "next": ""}`;
 
+const MODEL_OFF = 'Not graded, and not because of your answer: the model is switched off in Settings or did not answer. Your text is still here; submit again.';
+
 export async function submit(attemptId: string, answer: string) {
 	const a = getAttempt(attemptId);
 	if (!a || a.exercise !== 'E1' || a.finishedAt) error(404, 'attempt not found');
@@ -84,14 +86,15 @@ export async function submit(attemptId: string, answer: string) {
 	if (!t) error(409, 'The coach has replaced this exercise since you opened it. Copy your text if you want it, then reload the page.');
 	const elapsedMs = Date.now() - a.startedAt;
 	// The material stands for what the learner has in their head, so the task handed back as it stands is not tried at all.
-	if (t.kind === 'prompt' && isCopy(body, t.instruction, t.material)) error(400, 'Not graded: this is the task handed back nearly as it stands. Pick what an assistant needs and write the message yourself, as you would send it.');
+	if (t.kind === 'prompt' && isCopy(body, t.instruction, t.material))
+		error(400, { message: 'Not graded, and nothing was sent to the model: most of your answer is the task pasted back as it stands. Quoting a figure or a detail is fine, but pick what an assistant needs and say in your own words what you want.', pasted: pastedLines(body, t.material || t.instruction) });
 	const criteria = t.criteria.length ? t.criteria : t.kind === 'prompt' ? ['The assistant understands what is wanted of it', 'Nothing it needs is left for it to guess'] : ['It does what the task asks', 'It is clear and natural'];
 	// A prompt is tried, not marked: an assistant that has never seen the task says what it was asked for.
 	const reader = t.kind === 'prompt' ? await check('coach-exercise', Reader, READER, { message: body }, { role: 'judge', maxTokens: 1500, keepRaw: false }) : null;
-	if (t.kind === 'prompt' && !reader) error(503, 'Not graded: the model is switched off in Settings or did not answer. Your text is still here; submit again.');
+	if (t.kind === 'prompt' && !reader) error(503, MODEL_OFF);
 	const { source, ...task } = t; // where it came from is for the learner, not the grader
 	const r = await check('coach-exercise', Grade, SYSTEM, { language: a.lang, task: { ...task, criteria }, answer: body, ...(reader ? { reader } : {}) }, { role: 'judge', think: true, maxTokens: 6000, keepRaw: false });
-	if (!r) error(503, 'Not graded: the model is switched off in Settings or did not answer. Your text is still here; submit again.');
+	if (!r) error(503, MODEL_OFF);
 	if (getAttempt(attemptId)?.finishedAt) error(409, 'attempt already finished');
 	const score = Math.round((100 * r.scores.reduce((s, x) => s + (x.score - 1) / 4, 0)) / r.scores.length);
 	appendWork(date, workMd(t, body, r, score, reader?.understood));

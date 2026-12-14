@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { basis, copiedShare, fiveOClock, isCopy, isQuoteFrom, lastDay, oneLine, plain, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, stepsBlock, withoutSteps } from '../src/lib/core/coach';
+import { basis, copiedShare, fiveOClock, isCopy, isQuoteFrom, lastDay, oneLine, pastedLines, plain, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, stepsBlock, withoutSteps } from '../src/lib/core/coach';
 import { sentenceUsesWord } from '../src/lib/core/text';
 import { agent, play, reset, sent } from './fake-agent';
 
@@ -506,7 +506,10 @@ describe('a prompt exercise cannot be passed by copying it', () => {
 		writeCoach(localDate(), '# Coach\n' + stepsBlock([{ exercise: 'E1', lang: 'en', count: 1, reason: 'r', tasks: [task] }]));
 		const t = E1.next('en') as any;
 		expect(JSON.stringify(t)).not.toMatch(/It knows the pole|It gives a price/);
-		await expect(E1.submit(t.attemptId, mine(brief))).rejects.toMatchObject({ status: 400 });
+		await expect(E1.submit(t.attemptId, mine(brief))).rejects.toMatchObject({ status: 400, body: { pasted: [expect.stringMatching(/^You borrowed a tent/), 'You attach a picture of the broken pole.', 'You do not want advice on how to pitch a tent in wind.'] } }); // the sentence it reworded is not listed
+		const lines = notes.split('\n').slice(1, 3);
+		expect(pastedLines(`${lines.join('\n')}\nMend it or replace it?`, notes)).toEqual(['The tent is the green four-person one, about six years old.', 'Second night: the long front pole snapped near the middle joint. Fibreglass, splintered.']); // a note is listed whole, without its dash
+		expect(pastedLines('Tent: green. Pole: snapped. Which?', 'Tent: green\nPole: snapped\nAge: six')).toEqual(['Tent: green', 'Pole: snapped']);
 		expect(complete).not.toHaveBeenCalled();
 		expect(E1.next('en')).toMatchObject({ attemptId: t.attemptId });
 		say({ understood: 'u', unclear: [] });
