@@ -4,6 +4,8 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { error } from '@sveltejs/kit';
 import { db, schema } from './db';
 import { env } from './env';
+import { getSettings, saveSettings, type SessionModel } from './settings';
+import { oneLine } from '$lib/core/coach';
 import { newId } from '$lib/core/ids';
 
 export type FeedbackRow = typeof schema.feedback.$inferSelect;
@@ -54,11 +56,51 @@ export function resolve(id: string, status: 'done' | 'dropped', resolution: stri
 
 export const sessionHookSet = () => !!env.feedbackWebhook;
 
+const NAME = /^[\w.:/-]{1,80}$/;
+
 /**
- * Ask for a coding session on app feedback. The call carries ids and nothing else: the session reads the text itself,
- * with the API token, so no feedback leaves the machine through the hook.
+ * The models a coding session can run on, from T3 Code's orchestrator_capabilities answer (providers that are not
+ * disabled, with their models) or from a plain list of { provider, id, label }. Anything else is dropped.
  */
-export async function startSession(ids: string[]): Promise<{ started: string[]; why?: string }> {
+export function safeModels(raw: unknown): SessionModel[] {
+	const r = raw as any;
+	const listed = Array.isArray(r)
+		? r
+		: (Array.isArray(r?.providers) ? r.providers : [])
+				.filter((p: any) => !(Array.isArray(p?.constraints) ? p.constraints : []).some((c: unknown) => /disabled/i.test(String(c))))
+				.flatMap((p: any) => (Array.isArray(p?.models) ? p.models : []).map((m: any) => ({ provider: p.providerInstanceId, id: m?.id, label: m?.label })));
+	const out: SessionModel[] = [];
+	for (const m of listed) {
+		if (!m || typeof m.provider !== 'string' || typeof m.id !== 'string' || !NAME.test(m.provider) || !NAME.test(m.id)) continue;
+		if (out.some((o) => o.provider === m.provider && o.id === m.id)) continue;
+		out.push({ provider: m.provider, id: m.id, label: oneLine(String(m.label ?? m.id)).slice(0, 80) || m.id });
+	}
+	return out.slice(0, 60);
+}
+
+const keyOf = (m: SessionModel) => `${m.provider}/${m.id}`;
+
+/** A reported model by "provider/id", or by a bare id that only one provider offers. */
+export function findModel(key: string): SessionModel | string {
+	const known = getSettings().sessionModels?.models ?? [];
+	const hits = known.filter((m) => keyOf(m) === key || m.id === key);
+	return hits.length === 1 ? hits[0] : `"${oneLine(key).slice(0, 80)}" is ${hits.length ? 'offered by more than one provider' : 'not among the models last reported'}: name one as provider/id (${known.map(keyOf).join(', ') || 'none reported yet'}).`;
+}
+
+/** Keep the list a coding session reported, replacing the last one. */
+export function setSessionModels(raw: unknown): SessionModel[] {
+	const models = safeModels(raw);
+	if (!models.length) error(400, 'No model in that list.');
+	saveSettings({ sessionModels: { at: Date.now(), models } });
+	return models;
+}
+
+/**
+ * Ask for a coding session on app feedback. The call carries ids, and the model when one was asked for, and nothing
+ * else: the session reads the text itself, with the API token, so no feedback leaves the machine through the hook.
+ * Without a model, the session runs on the default its hook sets.
+ */
+export async function startSession(ids: string[], pick?: SessionModel): Promise<{ started: string[]; why?: string }> {
 	const items = ids.map((id) => getFeedback(id)).filter((f): f is FeedbackRow => !!f && f.route === 'code' && f.status === 'open');
 	if (!items.length) return { started: [], why: 'Nothing is waiting.' };
 	if (!env.feedbackWebhook) return { started: [], why: 'No session hook is set up (WS_FEEDBACK_WEBHOOK), so it waits in the list.' };
@@ -66,7 +108,7 @@ export async function startSession(ids: string[]): Promise<{ started: string[]; 
 		const res = await fetch(env.feedbackWebhook, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ source: 'whetstone-feedback', ids: items.map((f) => f.id) }),
+			body: JSON.stringify({ source: 'whetstone-feedback', ids: items.map((f) => f.id), ...(pick ? { model: { provider: pick.provider, id: pick.id } } : {}) }),
 			signal: AbortSignal.timeout(15_000)
 		});
 		if (!res.ok) return { started: [], why: `The session hook answered ${res.status}, so it waits in the list.` };

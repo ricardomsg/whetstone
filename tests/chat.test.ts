@@ -11,7 +11,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => import('./fake-agent'));
 import { env } from '../src/lib/server/env';
 import { db, schema, sqlite } from '../src/lib/server/db';
 import { say, settled, thread, peek } from '../src/lib/server/chat';
-import { fileFeedback, listFeedback, resolve, startSession } from '../src/lib/server/feedback';
+import { fileFeedback, listFeedback, resolve, setSessionModels, startSession } from '../src/lib/server/feedback';
 import { _forget } from '../src/lib/server/coach/notes';
 import { writeCoach, appendWork } from '../src/lib/server/journal/store';
 import { stepsBlock } from '../src/lib/core/coach';
@@ -80,7 +80,7 @@ describe('a message', () => {
 		_forget();
 		for (const t of [schema.chatMessage, schema.feedback, schema.attempt, schema.dailySession, schema.judgeEval, schema.llmUsage, schema.item]) db.delete(t).run();
 		db.insert(schema.item).values({ id: 'w1', exercise: 'A1', lang: 'en', target: 'orchard', prompt: { definition: 'a place where fruit trees grow', accept: ['fruit garden'], hints: { syllables: 2 }, example: 'They picked apples in the ___.' }, rating: 1500, rd: 200, vol: 0.06, source: 'seed', parallelSet: 0, active: true }).run();
-		saveSettings({ llm: { ...getSettings().llm, chat: true } });
+		saveSettings({ llm: { ...getSettings().llm, chat: true }, sessionModels: null });
 	});
 	afterEach(() => void vi.unstubAllGlobals());
 
@@ -273,17 +273,26 @@ describe('a message', () => {
 		};
 		const waiting = () => fileFeedback({ route: 'code', title: 'Fix the hint', body: 'The syllable hint is wrong for some words.' });
 
-		it('calls the hook with ids only, for open items the owner asked to start and nothing made up, and marks them as started', async () => {
+		it('calls the hook with ids, and a model only when reported and named by the owner, for open items they asked to start, and marks them as started', async () => {
 			const f = waiting();
 			const fetchMock = hook();
-			play([start({ ids: [f.id, 'f_made_up'] })]);
-			say('start on the hint now', '/x/a1');
+			// a model only from what the last session reported, a disabled provider left out
+			setSessionModels({ providers: [{ providerInstanceId: 'claudeAgent', models: [{ id: 'model-a', label: 'Family Alpha 2.1' }] }, { providerInstanceId: 'off', constraints: ['Provider instance is disabled.'], models: [{ id: 'model-b' }] }] });
+			for (const [model, said] of [['model-b', 'start on the hint now with model-b'], ['claudeAgent/model-a', 'start on the hint now']]) {
+				play([start({ ids: [f.id], model })]);
+				say(said, '/x/a1');
+				await settled();
+				expect(agent.calls.at(-1)!.results.at(-1)!.out).toMatch(/not among the models|does not name/);
+			}
+			expect(fetchMock).not.toHaveBeenCalled();
+			play([start({ ids: [f.id, 'f_made_up'], model: 'claudeAgent/model-a' })]);
+			say('start on the hint now, on alpha 2.1', '/x/a1');
 			await settled();
-			expect(sent().now.sessionsCanStart).toBe(true);
+			expect(sent().now).toMatchObject({ sessionsCanStart: true, sessionModels: { models: [{ model: 'claudeAgent/model-a', name: 'Family Alpha 2.1' }] } });
 			expect(fetchMock).toHaveBeenCalledTimes(1);
 			const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
 			expect(url).toBe('https://hook.example.test/t');
-			expect(JSON.parse(String(init.body))).toEqual({ source: 'whetstone-feedback', ids: [f.id] });
+			expect(JSON.parse(String(init.body))).toEqual({ source: 'whetstone-feedback', ids: [f.id], model: { provider: 'claudeAgent', id: 'model-a' } });
 			expect(listFeedback().map((x) => x.status)).toEqual(['started']);
 		});
 		it('starts nothing on the session\'s word alone, nothing once it has read their journal, nothing when the hook fails, and nothing when no hook is set up', async () => {

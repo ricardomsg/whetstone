@@ -21,7 +21,7 @@ export const LLM_FEATURES = {
 	'd1-note-quality': { label: 'D1: grade a resume note', sends: 'the note text (work content)', work: true, default: true },
 	'd2-resume-recall': { label: 'D2: score recall against the note', sends: 'the note and your recall (work content)', work: true, default: true },
 	'coach-daily': { label: 'Coach: review each day and choose the next session (off unless its folder is set up and the provider is Anthropic)', sends: 'every night, without asking, to an agent session started in the coach\'s folder: text you wrote or said yourself that day (journal, voice journals, posts, and the prompts of a conversation in their order, work included), your training results and ratings, with the general words practised, the exercises it wrote for that day with your answers, the last focus points, the notes it keeps about you, unseen and due practice words, and whatever the session opens itself: any file of your journal folder and of the collected texts, and what it looks up in the app as in the chat', work: true, default: true },
-	chat: { label: 'Chat: talk to your coach, who answers, keeps notes about you and files your feedback (needs Anthropic as the provider)', sends: 'to an agent session started in the coach\'s folder: your message and the last messages of the chat, the page you are on, the notes the coach keeps about you, its review for today and the exercises it wrote, your latest attempts with what was shown, what you typed and how it was scored (an open drill without its answer), today\'s plan, the feedback already filed, and whatever the session opens or looks up to answer: any file of your journal folder and of the texts collected from your day, your history, progress, captured words, settings, earlier reviews and your answers to its exercises, and the app\'s own documentation and code (work content when your attempts, the reviews or those files hold it)', work: true, default: true },
+	chat: { label: 'Chat: talk to your coach, who answers, keeps notes about you and files your feedback (needs Anthropic as the provider)', sends: 'to an agent session started in the coach\'s folder: your message and the last messages of the chat, the page you are on, the notes the coach keeps about you, its review for today and the exercises it wrote, your latest attempts with what was shown, what you typed and how it was scored (an open drill without its answer), today\'s plan, the feedback already filed, the models a coding session can run on, and whatever the session opens or looks up to answer: any file of your journal folder and of the texts collected from your day, your history, progress, captured words, settings, earlier reviews and your answers to its exercises, and the app\'s own documentation and code (work content when your attempts, the reviews or those files hold it)', work: true, default: true },
 	'coach-exercise': { label: 'Coach: grade an exercise it wrote', sends: 'the exercise and your answer; for a prompt exercise also your answer alone, to see what it conveys', work: true, default: true },
 	'j-report': { label: 'Journal: write a report on the entries you pick', sends: 'the entries you pick with their titles, your notes, the numbers computed from them, comparisons with your whole written journal and your learner profile, if set (journal content)', work: false, default: true },
 	'j-scope': { label: 'Journal: work out which entries a report request means', sends: "your report request, today's date and the first and last day of the journal, never an entry", work: false, default: true },
@@ -47,6 +47,14 @@ export interface Settings {
 	transcriptTailTurns: number;
 	guidanceSeen: Record<string, number>;
 	llm: Record<string, boolean>;
+	sessionModels: { at: number; models: SessionModel[] } | null; // what a coding session can run on, as last reported
+}
+
+/** A model a coding session can run on, as T3 Code lists it: its provider instance, its id and its name. */
+export interface SessionModel {
+	provider: string;
+	id: string;
+	label: string;
 }
 
 export const DEFAULTS: Settings = {
@@ -60,6 +68,7 @@ export const DEFAULTS: Settings = {
 	resumePrompting: true,
 	transcriptTailTurns: 12,
 	guidanceSeen: {},
+	sessionModels: null,
 	llm: Object.fromEntries(Object.entries(LLM_FEATURES).map(([k, v]) => [k, v.default]))
 };
 

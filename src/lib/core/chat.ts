@@ -37,6 +37,17 @@ export interface Filed {
  */
 export const asksToStart = (message: string) => /(^|[^\p{L}])(start|begin|go ahead|get on|do it|fix it|fix this|fix that|right away|now|session|come[cç]a|inicia|avan[cç]a|arranca|trata|resolve|corrige|j[aá]|agora|sess[aã]o)([^\p{L}]|$)/iu.test(message);
 
+/**
+ * Whether the owner's own message names a model: its id, or every word of its name after the first, the family ("opus
+ * 5.5" for Claude Opus 5.5). The session passes a model on; code checks it was asked for, as with the start itself.
+ */
+export function namesModel(message: string, m: { id: string; label: string }): boolean {
+	const said = ` ${message.toLowerCase().replace(/[^\p{L}\p{N}.-]+/gu, ' ')} `;
+	if (said.includes(` ${m.id.toLowerCase()} `)) return true;
+	const words = m.label.toLowerCase().split(/\s+/).slice(1).filter(Boolean);
+	return words.length > 0 && words.every((w) => said.includes(` ${w} `) || said.includes(` ${w.replace(/\.$/, '')} `));
+}
+
 export const MAX_FILED = 5; // per message
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {});

@@ -11,9 +11,10 @@ import { localDate } from '../dates';
 import { newId } from '$lib/core/ids';
 import { oneLine, plain } from '$lib/core/coach';
 import { renderMarkdown } from '$lib/core/markdown';
-import { asksToStart, describePage, MAX_FILED, safeFiled } from '$lib/core/chat';
-import { fileFeedback, listFeedback, sessionHookSet, setStatus, startSession, type FeedbackRow } from '../feedback';
+import { asksToStart, describePage, MAX_FILED, namesModel, safeFiled } from '$lib/core/chat';
+import { fileFeedback, findModel, listFeedback, sessionHookSet, setStatus, startSession, type FeedbackRow } from '../feedback';
 import { session, unready, type Tool } from '../coach/agent';
+import { getSettings } from '../settings';
 import { chatBrief } from '../coach/brief';
 import { coachNotes, givesAway } from '../coach/notes';
 import { brief, coachToday, filed, knownNow, lookTool, stamp, today, view, type Known } from '../coach/look';
@@ -23,6 +24,12 @@ type Message = typeof schema.chatMessage.$inferSelect;
 type Page = ReturnType<typeof describePage>;
 
 const OPEN_WINDOW = 90 * 60_000; // a drill left open longer ago than this is not what they are doing now
+
+/** The models a coding session can run on, as the last session reported them. */
+function sessionModelsNow() {
+	const m = getSettings().sessionModels;
+	return m ? { reported: stamp(m.at), models: m.models.map((x) => ({ model: `${x.provider}/${x.id}`, name: x.label })) } : null;
+}
 
 function nowBlock(page: Page, known: Known) {
 	const rows = listHistory({ unfinished: true, limit: 14 }).rows;
@@ -36,7 +43,8 @@ function nowBlock(page: Page, known: Known) {
 		today: today(),
 		coach: coachToday(),
 		filed: filed(),
-		sessionsCanStart: sessionHookSet()
+		sessionsCanStart: sessionHookSet(),
+		sessionModels: sessionModelsNow()
 	};
 }
 
@@ -87,16 +95,20 @@ function tools(user: Message, page: Page, known: Known, did: { filed: FeedbackRo
 		{
 			name: 'start_work',
 			about: 'Ask for a coding session to begin work now on filed items that are still open. Only when they ask for the work to begin.',
-			shape: { ids: z.array(z.string()) },
+			shape: { ids: z.array(z.string()), model: z.string().optional().describe('only when their message names a model: the "model" of one in now.sessionModels, as provider/id') },
 			run: async (args) => {
 				// The session's word alone never starts work: something it read could have told it to.
 				if (!asksToStart(user.body)) return 'Their message does not ask for work to begin, so nothing was started: the items wait in their list.';
 				// nor after it has opened their journal or their collected texts, which hold other people's words too
 				if (opened.own) return 'Nothing was started, because this session has read from their journal or their collected texts. The items wait in their list, where they can start the work themselves.';
 				const ids = (Array.isArray(args.ids) ? args.ids : []).filter((id): id is string => typeof id === 'string' && known.open.has(id));
-				const s = await startSession(ids);
+				// nor on a model their message did not name
+				const asked = typeof args.model === 'string' && args.model.trim() ? findModel(args.model.trim()) : undefined;
+				if (typeof asked === 'string') return `No session was started. ${asked}`;
+				if (asked && !namesModel(user.body, asked)) return `No session was started: their message does not name ${asked.label}. Without a model named, leave model out and it runs on the default.`;
+				const s = await startSession(ids, asked);
 				did.started.push(...s.started);
-				return s.started.length ? { askedForASessionOn: s.started } : `No session was started. ${s.why ?? ''}`;
+				return s.started.length ? { askedForASessionOn: s.started, model: asked ? `${asked.label} (${asked.provider})` : 'the default' } : `No session was started. ${s.why ?? ''}`;
 			}
 		}
 	];

@@ -97,7 +97,7 @@ Without the lexicon the app still runs, but frequency-based features have less d
 | `WS_CLAUDE_PROJECTS_DIR` | Optional Claude Code transcripts folder |
 | `WS_JOURNAL_DIR`, `WS_JOURNAL_LINK_PREFIX` | Optional journal folder, and its path inside an Obsidian vault |
 | `WS_OWN_WORDS_DIR` | Optional folder of your own words, written by the coach's collector |
-| `WS_FEEDBACK_WEBHOOK` | Optional address the chat calls, with item ids only, to start a coding session on feedback. Treat it as a secret |
+| `WS_FEEDBACK_WEBHOOK` | Optional address the chat calls, with item ids and an optional model only, to start a coding session on feedback. Treat it as a secret |
 | `WS_APP_DIR` | Where a coach session reads the app's `docs/` and `src/` from. Defaults to the working directory: the repository in development, `/app` in Docker |
 
 ## Optional integrations
@@ -106,7 +106,7 @@ Copy `docker-compose.override.example.yml` to `docker-compose.override.yml`, kee
 
 - **Claude Code sessions.** With `WS_CLAUDE_PROJECTS_DIR` set, Whetstone reads your local transcripts to list work sessions. If a model provider is on, a resume drill with no saved note can send a bounded tail of the conversation to it. Turn that off in Settings if you do not want it.
 - **Coach.** With `WS_OWN_WORDS_DIR` set as well as the journal folder, and Anthropic as the provider, a nightly review sends text you wrote that day to the provider without asking, and chooses the next session. The review and the chat are sessions of an agent (the Claude Agent SDK, which adds about 500 MB to the image) that starts in `Whetstone/Coach/` of the journal folder and can open any file under `WS_JOURNAL_DIR`, so mount there only what the coach may read. See [the coach](docs/usage.md#the-coach).
-- **Sessions on feedback.** The [chat](docs/usage.md#the-chat) files remarks about the app in a queue. Any tool that starts a coding agent from an HTTP call can pick them up: set `WS_FEEDBACK_WEBHOOK` to its address. Whetstone posts `{"source": "whetstone-feedback", "ids": [...]}` there and nothing else. The agent reads the items with `ww feedback` and closes each with `ww feedback done`.
+- **Sessions on feedback.** The [chat](docs/usage.md#the-chat) files remarks about the app in a queue. Any tool that starts a coding agent from an HTTP call can pick them up: set `WS_FEEDBACK_WEBHOOK` to its address. Whetstone posts `{"source": "whetstone-feedback", "ids": [...]}` there and nothing else, plus `"model": {"provider", "id"}` when the owner named one. The agent reads the items with `ww feedback` and closes each with `ww feedback done`. It can report the models it may run on with `ww models set`, which takes T3 Code's `orchestrator_capabilities` answer, so the coach knows which can be named.
 - **Journal.** `WS_JOURNAL_DIR` points at a folder holding `Journal/<yyyy>/<yy.mm>/<yyyy-mm-dd>.md`, optionally voice journals in `Journal/Voice Journals/` or `Journal/Voice Journal/<yyyy>/<yy.mm>/`, and a `Whetstone/` folder for reports. Whetstone edits entries in place and refuses to overwrite a file changed elsewhere. Reports and wording help send text to the provider only when you ask.
 
 ## The `ww` command
@@ -123,6 +123,8 @@ ww sessions
 ww feedback                              # what the chat filed for work on the app
 ww feedback show f_ab12                  # one item, with the page and attempts it is about
 ww feedback done f_ab12 "what was done"  # close it; the chat shows the outcome
+ww models                                # the models a coding session can run on, as last reported
+ww models set caps.json                  # report them from T3 Code's orchestrator_capabilities answer
 ```
 
 ## Backup and restore

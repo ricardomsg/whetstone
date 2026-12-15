@@ -24,6 +24,8 @@ const HELP = `ww — Whetstone CLI
   ww feedback show ID         One item in full, with the page and attempts it is about.
   ww feedback done ID "what was done"   Close it; the chat shows the outcome.
   ww feedback drop ID ["why"]           Close it without doing it.
+  ww models                   The models a coding session can run on, as last reported.
+  ww models set FILE          Report them: a file holding T3 Code's orchestrator_capabilities answer.
 
 Config: WS_URL, WS_API_TOKEN (env or ${cfgPath}).`;
 
@@ -151,6 +153,20 @@ switch (cmd) {
 			if (flags.json) console.log(JSON.stringify(items, null, 1));
 			else if (!items.length) console.log('Nothing waiting.');
 			else for (const f of items) console.log(`${f.id}  ${f.status.padEnd(7)}  ${day(f.createdAt)}  ${f.title}`);
+		}
+		break;
+	}
+	case 'models': {
+		const [sub, file] = pos;
+		if (sub === 'set') {
+			if (!file) (console.error('Usage: ww models set FILE'), process.exit(2));
+			const { models } = await api('POST', '/api/session-models', JSON.parse(readFileSync(file, 'utf8')));
+			console.log(`${models.length} models reported.`);
+		} else {
+			const r = await api('GET', '/api/session-models');
+			if (!r.models.length) console.log('None reported yet.');
+			else for (const m of r.models) console.log(`${m.provider.padEnd(14)}  ${m.id.padEnd(24)}  ${m.label}`);
+			if (r.at) console.log(`\nReported ${new Date(r.at).toISOString().slice(0, 16).replace('T', ' ')} UTC.`);
 		}
 		break;
 	}
