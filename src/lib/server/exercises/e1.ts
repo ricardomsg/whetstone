@@ -41,13 +41,13 @@ export function next(lang: Lang, ctx: { dailySessionId?: string | null } = {}) {
 	const done = doneKeys(date);
 	const all = tasksOf(date, lang);
 	const t = all.find((x) => !done.has(x.key));
-	if (!t) return { empty: true, last: lastGraded(date, lang) };
+	if (!t) return { empty: true, total: all.length, last: lastGraded(date, lang) };
 	// reopening the page continues the same attempt
 	const open = sqlite.prepare("SELECT id FROM attempt WHERE exercise = 'E1' AND finished_at IS NULL AND json_extract(input, '$.key') = ? AND json_extract(input, '$.date') = ?").get(t.key, date) as { id: string } | undefined;
 	if (open) patchAttempt(open.id, { startedAt: Date.now(), ...(ctx.dailySessionId ? { dailySessionId: ctx.dailySessionId } : {}) });
 	const a = open ? getAttempt(open.id)! : startAttempt({ exercise: 'E1', lang, dailySessionId: ctx.dailySessionId, input: { date, key: t.key } });
 	// What the answer is judged on is shown, so the task can be done on purpose. A prompt task is the exception: see taskShown().
-	return { attemptId: a.id, lang, task: taskShown(t.task), left: all.filter((x) => !done.has(x.key)).length, last: lastGraded(date, lang) };
+	return { attemptId: a.id, lang, task: taskShown(t.task), left: all.filter((x) => !done.has(x.key)).length, total: all.length, last: lastGraded(date, lang) };
 }
 
 /** The exercise graded last on a date in a language, so the page can lead back to its grade after he has left it. */

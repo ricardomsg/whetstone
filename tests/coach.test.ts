@@ -385,7 +385,7 @@ describe('more freedom', () => {
 		}
 		expect(md).not.toMatch(/evil/);
 		await expect(E1.submit(t.attemptId!, 'again')).rejects.toMatchObject({ status: 404 });
-		expect(E1.next('en')).toMatchObject({ left: 1, task: { title: 'Second' }, last: { attemptId: t.attemptId, score: 75 } });
+		expect(E1.next('en')).toMatchObject({ left: 1, total: 2, task: { title: 'Second' }, last: { attemptId: t.attemptId, score: 75 } });
 		// the grade can be opened again, read back from the journal folder
 		expect(E1.graded(t.attemptId!)!.html).toMatch(/MYANSWER[\s\S]*MYVERDICT[\s\S]*MYEXAMPLE/);
 		expect(overrideScore(t.attemptId!, 'clarity', 90, 'MYREASON')).toEqual({ scores: { STR: 90 }, feedback: null });

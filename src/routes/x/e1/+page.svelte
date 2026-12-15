@@ -7,7 +7,7 @@
 
 	const lang = page.url.searchParams.get('lang') ?? 'en';
 	const ds = page.url.searchParams.get('ds');
-	const total = Number(page.url.searchParams.get('n') ?? 1);
+	let total = $state(1); // set by the server, which counts today's exercises
 	let cur = $state<any>(null);
 	let answer = $state('');
 	let res = $state<any>(null);
@@ -24,6 +24,9 @@
 		cur = null;
 		try {
 			cur = await post('/api/e1', { action: 'next', lang, ds });
+			// a reopened page starts after the exercises already graded
+			total = Math.max(1, cur.total ?? 1);
+			done = cur.empty ? total : total - cur.left;
 		} catch (e) {
 			err = String(e).replace('Error: ', '');
 		}
