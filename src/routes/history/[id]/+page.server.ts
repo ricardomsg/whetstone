@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db, schema } from '$lib/server/db';
 import { historyItem } from '$lib/server/history';
 import { promptFor } from '$lib/core/chat';
+import { graded } from '$lib/server/exercises/e1';
 
 export const load = ({ params }) => {
 	const h = historyItem(params.id);
@@ -26,6 +27,8 @@ export const load = ({ params }) => {
 		scores: parse(r.scores) ?? {},
 		note,
 		threadReference,
+		// a coach's exercise keeps its text in the journal folder, so its grade is read back from there
+		work: r.exercise === 'E1' ? graded(r.id) : null,
 		evals: r.finished_at ? db.select().from(schema.judgeEval).where(eq(schema.judgeEval.attemptId, params.id)).all() : [],
 		overrides: db.select().from(schema.scoreOverride).where(eq(schema.scoreOverride.attemptId, params.id)).all()
 	};

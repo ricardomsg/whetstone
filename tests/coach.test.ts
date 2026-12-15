@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { basis, copiedShare, fiveOClock, isCopy, isQuoteFrom, lastDay, oneLine, pastedLines, plain, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, stepsBlock, withoutSteps } from '../src/lib/core/coach';
+import { basis, copiedShare, fiveOClock, isCopy, isQuoteFrom, lastDay, oneLine, pastedLines, plain, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, stepsBlock, withoutSteps, workMark, workSection } from '../src/lib/core/coach';
 import { sentenceUsesWord } from '../src/lib/core/text';
 import { agent, play, reset, sent } from './fake-agent';
 
@@ -115,6 +115,13 @@ describe('what is accepted from the model', () => {
 		expect(readSteps(stepsBlock([{ ...s[0], reason: 'one\u2028two' }]))).toHaveLength(1);
 		expect(withoutSteps(md)).not.toContain('coach-plan');
 		expect(readSteps('# x\n<!-- coach-plan {broken -->')).toEqual([]);
+	});
+	it('finds a graded exercise in its file by its mark, or by its place and score when written before marks', () => {
+		const md = '# Coach exercises\n\n## Old one (50)\n\nOLD1\n\n## Old two (75)\n\nOLD2\n\n## New (100)\r\n' + workMark('a_new') + '\r\n\r\nNEW\n';
+		const graded = [{ id: 'a_1', score: 50 }, { id: 'a_2', score: 75 }, { id: 'a_new', score: 100 }];
+		expect(workSection(md, 'a_new', graded)).toEqual({ title: 'New', body: 'NEW' });
+		expect(workSection(md, 'a_2', graded)).toEqual({ title: 'Old two', body: 'OLD2' });
+		expect(workSection(md, 'a_2', [{ id: 'a_2', score: 75 }])).toBeNull(); // the place and the score disagree
 	});
 });
 
@@ -378,7 +385,9 @@ describe('more freedom', () => {
 		}
 		expect(md).not.toMatch(/evil/);
 		await expect(E1.submit(t.attemptId!, 'again')).rejects.toMatchObject({ status: 404 });
-		expect(E1.next('en')).toMatchObject({ left: 1, task: { title: 'Second' } });
+		expect(E1.next('en')).toMatchObject({ left: 1, task: { title: 'Second' }, last: { attemptId: t.attemptId, score: 75 } });
+		// the grade can be opened again, read back from the journal folder
+		expect(E1.graded(t.attemptId!)!.html).toMatch(/MYANSWER[\s\S]*MYVERDICT[\s\S]*MYEXAMPLE/);
 		expect(overrideScore(t.attemptId!, 'clarity', 90, 'MYREASON')).toEqual({ scores: { STR: 90 }, feedback: null });
 		expect(dump()).not.toMatch(/MYREASON|clarity/);
 	});

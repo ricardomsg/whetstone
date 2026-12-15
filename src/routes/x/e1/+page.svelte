@@ -45,6 +45,7 @@
 </script>
 
 <DrillHeader code="E1" {lang} n={done + (res ? 0 : 1)} {total} {done} />
+{#if cur?.last && !res}<p class="small muted"><a href="/history/{cur.last.attemptId}">Back to your last grade</a> ({cur.last.score})</p>{/if}
 {#if cur?.empty}
 	<p class="flash">Nothing left from your coach today in this language.</p>
 	<a class="btn" href={ds ? '/today' : '/'}>Done</a>

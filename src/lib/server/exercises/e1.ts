@@ -1,14 +1,15 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { error } from '@sveltejs/kit';
-import { isCopy, oneLine, pastedLines, plain, taskShown, type CoachTask } from '$lib/core/coach';
+import { isCopy, oneLine, pastedLines, plain, taskShown, workMark, workSection, type CoachTask } from '$lib/core/coach';
+import { renderMarkdown } from '$lib/core/markdown';
 import { localDate } from '$lib/server/dates';
 import { check } from '../judge/run';
 import { sqlite } from '../db';
 import { coachFor } from '../coach';
 import { env } from '../env';
 import { featureEnabled } from '../settings';
-import { appendWork } from '../journal/store';
+import { appendWork, readWork } from '../journal/store';
 import { finishAttempt, getAttempt, patchAttempt, rate, startAttempt } from '../services';
 import type { Lang } from '../db/schema';
 
@@ -40,13 +41,38 @@ export function next(lang: Lang, ctx: { dailySessionId?: string | null } = {}) {
 	const done = doneKeys(date);
 	const all = tasksOf(date, lang);
 	const t = all.find((x) => !done.has(x.key));
-	if (!t) return { empty: true };
+	if (!t) return { empty: true, last: lastGraded(date, lang) };
 	// reopening the page continues the same attempt
 	const open = sqlite.prepare("SELECT id FROM attempt WHERE exercise = 'E1' AND finished_at IS NULL AND json_extract(input, '$.key') = ? AND json_extract(input, '$.date') = ?").get(t.key, date) as { id: string } | undefined;
 	if (open) patchAttempt(open.id, { startedAt: Date.now(), ...(ctx.dailySessionId ? { dailySessionId: ctx.dailySessionId } : {}) });
 	const a = open ? getAttempt(open.id)! : startAttempt({ exercise: 'E1', lang, dailySessionId: ctx.dailySessionId, input: { date, key: t.key } });
 	// What the answer is judged on is shown, so the task can be done on purpose. A prompt task is the exception: see taskShown().
-	return { attemptId: a.id, lang, task: taskShown(t.task), left: all.filter((x) => !done.has(x.key)).length };
+	return { attemptId: a.id, lang, task: taskShown(t.task), left: all.filter((x) => !done.has(x.key)).length, last: lastGraded(date, lang) };
+}
+
+/** The exercise graded last on a date in a language, so the page can lead back to its grade after he has left it. */
+function lastGraded(date: string, lang: string) {
+	const r = sqlite.prepare("SELECT id, json_extract(scores, '$.STR') score FROM attempt WHERE exercise = 'E1' AND finished_at IS NOT NULL AND lang = ? AND json_extract(input, '$.date') = ? ORDER BY finished_at DESC LIMIT 1").get(lang, date) as { id: string; score: number } | undefined;
+	return r ? { attemptId: r.id, score: r.score } : null;
+}
+
+/** A graded exercise as it was shown when graded, read back from the exercises file: task, answer and grade. */
+export function graded(attemptId: string): { title: string; html: string } | null {
+	const a = getAttempt(attemptId);
+	if (!a || a.exercise !== 'E1' || !a.finishedAt) return null;
+	const date = (a.input as { date: string }).date;
+	// the score the heading was written with: the one before any dispute
+	const all = sqlite
+		.prepare("SELECT a.id, COALESCE((SELECT o.old_score FROM score_override o WHERE o.attempt_id = a.id ORDER BY o.created_at LIMIT 1), json_extract(a.scores, '$.STR')) score FROM attempt a WHERE a.exercise = 'E1' AND a.finished_at IS NOT NULL AND json_extract(a.input, '$.date') = ? ORDER BY a.finished_at, a.rowid")
+		.all(date) as { id: string; score: number }[];
+	let md = '';
+	try {
+		md = readWork(date);
+	} catch {
+		return null; // the journal folder is not mounted
+	}
+	const s = workSection(md, attemptId, all);
+	return s ? { title: s.title, html: renderMarkdown(s.body) } : null;
 }
 
 const text = z.preprocess((v) => (typeof v === 'string' ? v : ''), z.string());
@@ -97,7 +123,7 @@ export async function submit(attemptId: string, answer: string) {
 	if (!r) error(503, MODEL_OFF);
 	if (getAttempt(attemptId)?.finishedAt) error(409, 'attempt already finished');
 	const score = Math.round((100 * r.scores.reduce((s, x) => s + (x.score - 1) / 4, 0)) / r.scores.length);
-	appendWork(date, workMd(t, body, r, score, reader?.understood));
+	appendWork(date, workMd(attemptId, t, body, r, score, reader?.understood));
 	finishAttempt(attemptId, { state: 'done', timings: { elapsedMs }, metrics: { minutes: t.minutes, criteria: r.scores.length }, scores: { STR: score } });
 	rate('STR', a.lang, null, score / 100, attemptId);
 	return { attemptId, score, grade: r, criteria, understood: reader?.understood ?? '', unclear: reader?.unclear ?? [], source: source ?? null };
@@ -105,9 +131,9 @@ export async function submit(attemptId: string, answer: string) {
 
 const quote = (s: string) => plain(s).split('\n').map((l) => `> ${l}`).join('\n');
 
-function workMd(t: CoachTask, answer: string, r: E1Grade, score: number, understood = ''): string {
+function workMd(attemptId: string, t: CoachTask, answer: string, r: E1Grade, score: number, understood = ''): string {
 	return [
-		`## ${oneLine(t.title)} (${score})`, '', quote(t.instruction), '',
+		`## ${oneLine(t.title)} (${score})`, workMark(attemptId), '', quote(t.instruction), '',
 		...(t.material ? [quote(t.material), ''] : []),
 		'**Your answer**', '', quote(answer), '',
 		...(understood ? ['**What an assistant understood**', '', quote(understood), ''] : []),

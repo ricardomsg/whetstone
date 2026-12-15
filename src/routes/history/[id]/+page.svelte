@@ -29,7 +29,7 @@
 <a class="back" href="/history"><ArrowLeft size={15} /> History</a>
 <div class="row nowrap" style="margin:10px 0 4px">
 	<Ico icon={m.icon} skill={m.skill} size={44} />
-	<div><h1 style="margin:0">{r.title}</h1><div class="muted small">{m.title} · {langLabel(r.lang)} · {when}</div></div>
+	<div><h1 style="margin:0">{data.work?.title ?? r.title}</h1><div class="muted small">{m.title} · {langLabel(r.lang)} · {when}</div></div>
 </div>
 
 <div class="panel">
@@ -47,7 +47,8 @@
 		<p class="definition">{p.sentence}</p>
 		<p class="muted small">Flat word: <b>{data.flat}</b> · register: {String(p.register ?? '').replace(/-/g, ' ')}</p>
 	{:else if r.exercise === 'E1'}
-		<p>An exercise your coach wrote for {i.date}. The task, your answer and the feedback are in your journal folder: Whetstone/Coach/{i.date} exercises.md.</p>
+		{#if data.work}<div class="work">{@html data.work.html}</div>
+		{:else}<p>An exercise your coach wrote for {i.date}. {r.finished ? 'The task, your answer and the feedback are' : 'Once graded, the task, your answer and the feedback will be'} in your journal folder: Whetstone/Coach/{i.date} exercises.md.</p>{/if}
 	{:else if r.exercise === 'B3'}
 		<p class="definition">Use <b>{r.title}</b> in {i.need === 3 ? 'three sentences' : 'a sentence'} of your own.</p>
 	{:else if r.exercise === 'D1' || r.exercise === 'D2'}
@@ -57,6 +58,7 @@
 	{/if}
 </div>
 
+{#if r.exercise !== 'E1'}
 <div class="panel">
 	<div class="eyebrow">What you did</div>
 	{#if r.exercise === 'A1' || r.exercise === 'A8'}
@@ -105,6 +107,7 @@
 		{#if data.threadReference}<h3>Reference at the start of this drill</h3>{#each data.threadReference as point}<p><span class="tag">{point.kind}</span> {point.text}</p>{/each}{/if}
 	{/if}
 </div>
+{/if}
 
 {#if r.dim && data.feedback?.scores}
 	<Feedback attemptId={r.id} score={r.score} feedback={data.feedback} dim={r.dim} details={false} />
@@ -126,3 +129,8 @@
 		</table>
 	</details>
 {/if}
+
+<style>
+	.work :global(blockquote) { margin: 10px 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 8px; }
+	.work :global(ul) { padding-left: 20px; }
+</style>

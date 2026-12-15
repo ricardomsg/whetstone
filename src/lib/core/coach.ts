@@ -203,6 +203,30 @@ export function oneLine(s: string): string {
 
 const squash = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+/** The line under an exercise's heading in the exercises file that says which attempt it records. */
+export const workMark = (attemptId: string) => `<!-- attempt ${attemptId} -->`;
+
+/**
+ * The part of a day's exercises file that records one graded attempt: the section marked with its id, or, in a file
+ * written before marks, the unmarked section at its place in the order the attempts were graded, when its heading
+ * carries the same score. `graded` is every graded attempt of that date, in the order they were graded.
+ */
+export function workSection(md: string, attemptId: string, graded: { id: string; score: number }[]): { title: string; body: string } | null {
+	const sections = md.replace(/\r\n?/g, '\n').split(/^(?=## )/m).filter((s) => s.startsWith('## '));
+	const markOf = (s: string) => s.match(/^<!-- attempt (\S+) -->$/m)?.[1] ?? null;
+	let hit = sections.find((s) => markOf(s) === attemptId);
+	if (!hit) {
+		const marked = new Set(sections.map(markOf));
+		const order = graded.filter((g) => !marked.has(g.id));
+		const i = order.findIndex((g) => g.id === attemptId);
+		const s = i < 0 ? undefined : sections.filter((x) => !markOf(x))[i];
+		if (s && Number(s.split('\n')[0].match(/\((\d+)\)\s*$/)?.[1]) === order[i].score) hit = s;
+	}
+	if (!hit) return null;
+	const [head, ...rest] = hit.split('\n');
+	return { title: head.slice(3).replace(/\s*\(\d+\)\s*$/, ''), body: rest.filter((l) => !/^<!-- attempt \S+ -->$/.test(l)).join('\n').trim() };
+}
+
 /** A quote counts as evidence only when the words really are in what was sent. */
 export function isQuoteFrom(quote: string, texts: string[], min = 8): boolean {
 	const q = squash(quote);
