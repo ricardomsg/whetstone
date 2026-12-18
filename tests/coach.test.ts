@@ -304,6 +304,10 @@ describe('the session', () => {
 		const p = planToday(30, 'mixed').plan as any[];
 		expect(p.filter((s) => s.exercise !== 'B2').map((s) => [s.exercise, s.coach])).toEqual([['A1', true]]);
 	});
+	it('keeps the languages the coach chose whatever language the plan is rebuilt in', () => {
+		writeCoach(localDate(), '# Coach\n' + stepsBlock([{ exercise: 'A1', lang: 'pt-PT', count: 2, reason: 'r' }]));
+		expect((planToday(15, 'en').plan as any[]).filter((s) => s.coach).map((s) => s.lang)).toEqual(['pt-PT']);
+	});
 	it('falls back to the rules without a review, or with the journal folder gone', () => {
 		expect(todayPlan().coached).toBe(false);
 		db.delete(schema.dailySession).run();

@@ -1,7 +1,10 @@
 <script lang="ts">
 	import Plan from '$lib/components/Plan.svelte';
+	import { enhance } from '$app/forms';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-	let { data } = $props();
+	let { data, form } = $props();
+	let rebuilding = $state(false);
+	const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 </script>
 
 <a href="/" class="back"><ArrowLeft size={16}/> Home</a>
@@ -14,17 +17,26 @@
 		<Plan plan={data.plan} progress={data.progress}/>
 		{#if data.held}<form method="POST" action="?/release" class="row small muted"><span>Your coach is holding back {data.held} review card{data.held === 1 ? '' : 's'} as of little use for now.</span><button class="ghost sm" type="submit">Bring them back</button></form>{/if}
 	</section>
-	<form method="POST" action="?/rebuild" class="panel">
+	<form method="POST" action="?/rebuild" class="panel" use:enhance={() => { rebuilding = true; return async ({ update }) => { await update({ reset: false }); rebuilding = false; }; }}>
 		<h2>Adjust plan</h2>
+		{#if form?.rebuilt}{@const r = form.rebuilt}
+			<div class="flash" role="status">Rebuilt at {time(r.at)}: {r.steps} step{r.steps === 1 ? '' : 's'} in {r.minutes} minutes, {r.coached ? "from your coach's review" : 'from what is due and where you struggle'}.{#if r.left.length} Not enough time for: {r.left.join(', ')}. Choose a longer session to fit {r.left.length === 1 ? 'it' : 'them'}.{/if}</div>
+		{/if}
 		<fieldset>
 			<legend class="eyebrow">Session length</legend>
 			{#each [5, 15, 30] as m}<label class="choice"><input type="radio" name="minutes" value={m} checked={data.plan.minutes === m} /> {m} min</label>{/each}
 		</fieldset>
-		<fieldset>
-			<legend class="eyebrow">Language</legend>
-			{#each [['en', 'English'], ['pt-PT', 'Português'], ['mixed', 'Both']] as [v, l]}<label class="choice"><input type="radio" name="lang" value={v} checked={data.plan.lang === v} /> {l}</label>{/each}
-		</fieldset>
-		<button class="primary block" type="submit">Rebuild the plan</button>
+		{#if data.coached}
+			<input type="hidden" name="lang" value={data.plan.lang} />
+			<p class="small muted">Your coach chose the games and languages; the length is yours.</p>
+		{:else}
+			<fieldset>
+				<legend class="eyebrow">Language</legend>
+				{#each [['en', 'English'], ['pt-PT', 'Português'], ['mixed', 'Both']] as [v, l]}<label class="choice"><input type="radio" name="lang" value={v} checked={data.plan.lang === v} /> {l}</label>{/each}
+			</fieldset>
+		{/if}
+		<p class="small muted">Rebuilding starts the plan again: what you already did today no longer counts toward it.</p>
+		<button class="primary block" type="submit" disabled={rebuilding}>{rebuilding ? 'Rebuilding…' : 'Rebuild the plan'}</button>
 	</form>
 </div>
 

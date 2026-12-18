@@ -131,7 +131,8 @@ export function planToday(minutes?: number, lang?: string) {
 
 	// 1. due reviews, capped; every due card in either language, so none is left behind
 	// what the nightly coach chose, when there is a review for today and the language fits; it may also say when, and how many, reviews come
-	const coached = (coachFor(date)?.steps ?? []).filter((c) => (!lang || L === 'mixed' || c.lang === 'mixed' || c.lang === L));
+	// the coach chooses the languages too: the language asked for shapes only a plan built by the rules
+	const coached = coachFor(date)?.steps ?? [];
 	const reviewsPlaced = coached.some((c) => c.exercise === 'B2');
 	const due = reviewsPlaced ? 0 : Math.min(dueCount(), s.reviewCap, Math.floor((mins * 0.35) / MINUTES.B2));
 	if (due > 0) {
