@@ -158,7 +158,7 @@ Implemented 2026-10-04, with Translate it added 2026-10-09. Train separates the 
 |---|---|---|---|
 | Definition → word | Read the meaning. Find the missing word. | Copper | A cut facet on a stone |
 | Word Rush | One category or letter. How many words in 60 seconds? | Steel blue | Three strokes across a dial |
-| Synonym ladder | Find five alternatives. Pick the most precise. | Violet | Stacked facets |
+| Synonym ladder | Find five ways to say it. Pick the most precise. | Violet | Stacked facets |
 | Translate it | The English word came. Find the Portuguese one, fast. | Teal | Two opposing facets |
 
 Each game uses its name, pitch and colour on the Train card and drill header. The card and wider drill headers also show the SVG illustration. The card shows the trained skill and English and European Portuguese entry links; Translate it labels its two links by direction, English → Português first. Definition → word also links to a setup screen to read the definition in one language and answer in one or both. Metadata in `src/lib/content/exercises.ts` distinguishes games from other activities; Train selects only entries marked as games. Colour supports recognition alongside text and illustration.

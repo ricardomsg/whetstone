@@ -1,0 +1,146 @@
+[
+ {
+  "id": "a4p-en-0001",
+  "lang": "en",
+  "sentence": "We need to make a decision about the database by the end of the week.",
+  "target": "make a decision about",
+  "register": "design-doc",
+  "difficulty": 1,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0002",
+  "lang": "en",
+  "sentence": "The release was held back due to the fact that the signing key had expired.",
+  "target": "due to the fact that",
+  "register": "incident-report",
+  "difficulty": 1,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0003",
+  "lang": "en",
+  "sentence": "Can you take a look at my pull request when you get a chance?",
+  "target": "take a look at",
+  "register": "casual-chat",
+  "difficulty": 1,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0004",
+  "lang": "en",
+  "sentence": "He kept putting off the dentist appointment until his tooth really hurt.",
+  "target": "kept putting off",
+  "register": "everyday",
+  "difficulty": 1,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0005",
+  "lang": "en",
+  "sentence": "The new dashboard is a lot better than the old one.",
+  "target": "is a lot better than",
+  "register": "stakeholder-update",
+  "difficulty": 1,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0006",
+  "lang": "en",
+  "sentence": "It's not a big deal.",
+  "target": "It's not a big deal",
+  "register": "casual-chat",
+  "difficulty": 1,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0007",
+  "lang": "en",
+  "sentence": "I just wanted to reach out and touch base about the contract renewal.",
+  "target": "reach out and touch base about",
+  "register": "formal-email",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0008",
+  "lang": "en",
+  "sentence": "The service went down and came back up several times during the night.",
+  "target": "went down and came back up several times",
+  "register": "incident-report",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0009",
+  "lang": "en",
+  "sentence": "We are going to put more people on the onboarding flow next quarter.",
+  "target": "put more people on",
+  "register": "stakeholder-update",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0010",
+  "lang": "en",
+  "sentence": "Honestly, the meeting was kind of a waste of time.",
+  "target": "was kind of a waste of time",
+  "register": "casual-chat",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0011",
+  "lang": "en",
+  "sentence": "Please let me know if there is anything else that I can do to help.",
+  "target": "if there is anything else that I can do to help",
+  "register": "formal-email",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0012",
+  "lang": "en",
+  "sentence": "She is really good at explaining hard things in a simple way.",
+  "target": "explaining hard things in a simple way",
+  "register": "everyday",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0013",
+  "lang": "en",
+  "sentence": "The two teams do not really talk to each other very much.",
+  "target": "do not really talk to each other very much",
+  "register": "stakeholder-update",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0014",
+  "lang": "en",
+  "sentence": "The cache did not work the way we thought it would.",
+  "target": "did not work the way we thought it would",
+  "register": "design-doc",
+  "difficulty": 3,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0015",
+  "lang": "en",
+  "sentence": "We fixed the problem for now, but it will probably come back.",
+  "target": "fixed the problem for now",
+  "register": "incident-report",
+  "difficulty": 3,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-en-0016",
+  "lang": "en",
+  "sentence": "I'm not sure this approach is going to work at scale.",
+  "target": "I'm not sure this approach is going to work",
+  "register": "design-doc",
+  "difficulty": 3,
+  "parallelSet": 0
+ }
+]

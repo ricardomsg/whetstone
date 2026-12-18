@@ -28,7 +28,7 @@ export async function submit(attemptId: string, body: { alternatives: string[]; 
 	const reference = await referenceFor(it).catch(() => null);
 	const j = await judge(
 		'a4-synonym-ladder',
-		{ sentence: it.prompt.sentence, flat_word: it.target, register: it.prompt.register, alternatives, pick: body.pick, justification: body.justification, language: a.lang, reference: reference ? { alternatives: reference.alternatives, best: reference.best } : null },
+		{ sentence: it.prompt.sentence, flat: it.target, register: it.prompt.register, alternatives, pick: body.pick, justification: body.justification, language: a.lang, reference: reference ? { alternatives: reference.alternatives, best: reference.best } : null },
 		{ attemptId }
 	);
 	if (getAttempt(attemptId)?.finishedAt) error(409, 'attempt already finished');
@@ -72,8 +72,8 @@ async function writeReference(it: NonNullable<ReturnType<typeof getItem>>): Prom
 	const r = await check(
 		'a4-reference',
 		Reference,
-		`You are a precise ${L} writing coach. For the flat word in the sentence, list 6 to 8 alternatives a skilled writer might consider, in ${L}, each with a one-line nuance (what it adds or claims: strength, register, connotation, grammar pattern). Mark fits=false for tempting words that break this sentence's grammar or meaning, and say why in the nuance. Include rewrites of the phrase when the flat word cannot be swapped one-for-one (e.g. "made X unavailable" → "left X unavailable", "rendered X unavailable"). Put each one into the sentence before you decide whether it fits: ordinary idiom counts, and a word is unfit only when a native reader would say so. Judge the register given, and do not call a plain word stiff or a common one odd without cause. Then give the single best choice for this sentence and register, with why. Write nuances in ${L}. Reply exactly in this shape: {"alternatives": [{"word": "<word or short phrase>", "nuance": "<one line>", "fits": true}], "best": {"word": "<word>", "why": "<one line>"}}`,
-		{ sentence: it.prompt.sentence, flat_word: it.target, register: it.prompt.register },
+		`You are a precise ${L} writing coach. The flat part of the sentence is a single word, a phrase, a clause or the whole sentence. List 6 to 8 alternatives a skilled writer might put in its place, changing nothing else in the sentence, in ${L}, each with a one-line nuance (what it adds or claims: strength, register, connotation, grammar pattern). Mark fits=false for tempting ones that break this sentence's grammar or meaning, and say why in the nuance. For a single word, include rewrites of the phrase around it when it cannot be swapped one-for-one (e.g. "made X unavailable" → "left X unavailable", "rendered X unavailable"). For a phrase or longer, include the tightest version, often one word, and rephrasings that change the structure. Put each one into the sentence before you decide whether it fits: ordinary idiom counts, and an alternative is unfit only when a native reader would say so. Judge the register given, and do not call a plain word stiff or a common one odd without cause. Then give the single best choice for this sentence and register, with why. Write nuances in ${L}. Reply exactly in this shape: {"alternatives": [{"word": "<the alternative>", "nuance": "<one line>", "fits": true}], "best": {"word": "<the alternative>", "why": "<one line>"}}`,
+		{ sentence: it.prompt.sentence, flat: it.target, register: it.prompt.register },
 		{ maxTokens: 2500, think: true }
 	);
 	if (r) db.update(schema.item).set({ prompt: { ...(getItem(it.id) ?? it).prompt, reference: { ...r, v: REFERENCE_VERSION } } }).where(eq(schema.item.id, it.id)).run();

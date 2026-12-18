@@ -45,7 +45,7 @@
 		<p class="muted small">60 seconds</p>
 	{:else if r.exercise === 'A4'}
 		<p class="definition">{p.sentence}</p>
-		<p class="muted small">Flat word: <b>{data.flat}</b> · register: {String(p.register ?? '').replace(/-/g, ' ')}</p>
+		<p class="muted small">Flat part: <b>{data.flat}</b> · register: {String(p.register ?? '').replace(/-/g, ' ')}</p>
 	{:else if r.exercise === 'E1'}
 		{#if data.work}<div class="work">{@html data.work.html}</div>
 		{:else}<p>An exercise your coach wrote for {i.date}. {r.finished ? 'The task, your answer and the feedback are' : 'Once graded, the task, your answer and the feedback will be'} in your journal folder: Whetstone/Coach/{i.date} exercises.md.</p>{/if}

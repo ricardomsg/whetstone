@@ -13,7 +13,7 @@ export function promptFor(prompt: Record<string, any> | null, finished: boolean)
 	return p;
 }
 
-/** The answer of an attempt: only once it is finished. A4's target is the flat word, which stands in the sentence shown. */
+/** The answer of an attempt: only once it is finished. A4's target is the flat word or phrase, which stands in the sentence shown. */
 export const targetFor = (exercise: string, target: string | null, finished: boolean): string | null => (finished || exercise === 'A4' ? target : null);
 
 export type Look =

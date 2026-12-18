@@ -52,3 +52,8 @@ it('A4 counts duplicates, inflections included, and the flat word, and does not 
 	expect(objective(['key', 'keys'], 'x').duplicates).toBe(1); // a short plural
 	expect(objective(['signal', 'significant', 'sign'], 'x').duplicates).toBe(0);
 });
+
+it('A4 compares a phrase word by word, so a shared first word is not a duplicate', () => {
+	expect(objective(['decide on', 'decided on', 'settle on', 'decide', 'make a decision about'], 'make a decision about')).toEqual({ given: 5, duplicates: 1, sameAsFlat: 1 });
+	expect(objective(['left it', 'left them'], 'x').duplicates).toBe(0);
+});

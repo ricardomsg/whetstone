@@ -8,7 +8,8 @@ Everything the app needs on day one, generated once and committed as JSON, then 
 |---|---|
 | `lexicon/en.tsv.gz`, `lexicon/pt.tsv.gz` | `word<TAB>zipf`, the most frequent words per language. Built locally from `wordfreq` by `npm run lexicon` or the Docker build, and not committed. See [NOTICE](../NOTICE.md) |
 | `items/a1.en.json`, `items/a1.pt-PT.json` | Definition-to-word items (A1) |
-| `items/a4.en.json`, `items/a4.pt-PT.json` | Synonym-ladder items (A4) |
+| `items/a4.en.json`, `items/a4.pt-PT.json` | Synonym-ladder items (A4) with one flat word |
+| `items/a4.phrases.en.json`, `items/a4.phrases.pt-PT.json` | Synonym-ladder items (A4) with a flat phrase, clause or sentence |
 | `items/a1.twins.en.json`, `items/a1.twins.pt-PT.json`, `items/pairs.a1.json` | Matching cards for A1 across languages, and the list of matched pairs |
 | `items/a8.pt-PT.json`, `items/a8.en.json` | Translation items (A8): English cue → Portuguese answer, and the reverse |
 | `../content/prompts/a2.json` | Fluency prompts (A2), both languages |
@@ -45,6 +46,8 @@ A4 item:
 ```json
 { "id": "a4-en-0001", "lang": "en", "sentence": "The certificate expiry was an important factor in the outage.", "target": "important", "register": "incident-report", "difficulty": 2, "parallelSet": 0 }
 ```
+
+`target` is the flat part exactly as it stands in the sentence. In `a4.<lang>.json` it is one word. In `a4.phrases.<lang>.json` it is a wordy phrase, a clause or a whole short sentence, written by hand on 2026-12-18 with ids `a4p-<lang>-NNNN`; `a4_generate.py` does not touch that file. All phrase items are practice items (`parallelSet` 0).
 
 A2 prompt:
 

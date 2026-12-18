@@ -77,6 +77,7 @@ Added 2026-12-02. Choose Coach in the sidebar or bottom bar to open the chat on 
 
 - **History.** Every attempt is listed on the History tab, by day, filterable by drill and language, with what you were given, what you answered, the score and the judge's reasons. Open Roster covered on a phone to see how much of each drill you have seen. On a computer the roster sits beside the list.
 - **No repeats until the roster is used up.** Definition, fluency and synonym items you have seen do not come back while unseen ones remain; then the ones seen longest ago return first, never within 14 days (7 for fluency prompts) unless nothing else is left. Review cards keep their own spaced schedule. A fluency prompt you skip before starting goes back into the roster.
+- **Phrases in the synonym ladder.** Added 2026-12-18. The highlighted part can be one word, a wordy phrase, a clause or a whole short sentence, and an alternative can be shorter or longer than what it replaces, as long as the rest of the sentence stays. Sixteen phrase sentences per language ship with the seed, and the coach can write its own.
 - **Alternatives to learn from.** After each synonym ladder, a list of good and tempting-but-wrong alternatives with the nuance of each, and the best one for the sentence. Generated once per sentence and kept; past attempts have a button for it.
 - **A new look.** Bottom tab bar on the phone, a home screen built around today's session, and drill screens with a visible hint ladder, a numeric grade and a score bar.
 

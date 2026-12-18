@@ -38,6 +38,7 @@
 		return i < 0 ? [s, '', ''] : [s.slice(0, i), s.slice(i, i + t.length), s.slice(i + t.length)];
 	}
 	const filled = $derived(alts.map((a) => a.trim()).filter(Boolean));
+	const phrase = $derived(/\s/.test(cur?.target?.trim() ?? ''));
 	$effect(() => {
 		if (pick && !filled.includes(pick)) pick = '';
 	});
@@ -62,8 +63,8 @@
 		<p class="definition">{a}<mark>{b}</mark>{c}</p>
 	</div>
 	{#if !result}
-		<label for="a0">Up to five words that could replace “{cur.target}” here</label>
-		<div class="alts">{#each alts as _, i}<input aria-label="Alternative {i + 1}" id={'a' + i} bind:value={alts[i]} placeholder={`${i + 1}`} autocomplete="off" autocapitalize="off" />{/each}</div>
+		<label for="a0">Up to five ways to say “{cur.target}” here{#if phrase}: one word or a whole rewrite{/if}</label>
+		<div class="alts" class:wide={phrase}>{#each alts as _, i}<input aria-label="Alternative {i + 1}" id={'a' + i} bind:value={alts[i]} placeholder={`${i + 1}`} autocomplete="off" autocapitalize="off" />{/each}</div>
 		{#if filled.length}
 			<div class="lbl" id="pick-l">Which is the most precise for this context? Tap it.</div>
 			<div class="chip-row" role="radiogroup" aria-labelledby="pick-l">{#each filled as f}<button type="button" class="chip" role="radio" aria-checked={pick === f} class:on={pick === f} onclick={() => (pick = f)}>{f}</button>{/each}</div>
@@ -101,6 +102,7 @@
 	mark { background: var(--warm-soft); color: var(--warm); padding: 0 4px; border-radius: 5px; border-bottom: 2px solid var(--warm); }
 	.alts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 	@container (max-width: 600px) { .alts { grid-template-columns: 1fr 1fr; } .alts input:last-child { grid-column: 1 / -1; } }
+	.alts.wide { grid-template-columns: 1fr; }
 	.refs { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 	.ref { display: flex; gap: 10px; align-items: flex-start; }
 	.mk { width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--good); margin-top: 1px; }

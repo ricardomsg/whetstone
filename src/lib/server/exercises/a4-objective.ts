@@ -1,7 +1,10 @@
 import { normWord, stripAccents } from '../../core/text';
 
-/** Same lemma, allowing inflection. Deliberately conservative: a missed duplicate costs less than a false penalty. */
+/** Same lemma, allowing inflection; a phrase matches only one of as many words, word by word. Deliberately conservative: a missed duplicate costs less than a false penalty. */
 function sameLemma(a: string, b: string): boolean {
+	const xs = a.split(' '),
+		ys = b.split(' ');
+	if (xs.length > 1 || ys.length > 1) return xs.length === ys.length && xs.every((w, i) => sameLemma(w, ys[i]));
 	const x = stripAccents(a),
 		y = stripAccents(b);
 	if (x === y) return true;

@@ -1,0 +1,146 @@
+[
+ {
+  "id": "a4p-pt-PT-0001",
+  "lang": "pt-PT",
+  "sentence": "Temos de tomar uma decisão sobre a base de dados até ao fim da semana.",
+  "target": "tomar uma decisão sobre",
+  "register": "design-doc",
+  "difficulty": 1,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0002",
+  "lang": "pt-PT",
+  "sentence": "O lançamento ficou parado devido ao facto de a chave de assinatura ter expirado.",
+  "target": "devido ao facto de",
+  "register": "incident-report",
+  "difficulty": 1,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0003",
+  "lang": "pt-PT",
+  "sentence": "Podes dar uma vista de olhos à apresentação antes da reunião?",
+  "target": "dar uma vista de olhos à apresentação",
+  "register": "casual-chat",
+  "difficulty": 1,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0004",
+  "lang": "pt-PT",
+  "sentence": "Ele andou sempre a adiar a ida ao dentista até o dente doer mesmo muito.",
+  "target": "andou sempre a adiar",
+  "register": "everyday",
+  "difficulty": 1,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0005",
+  "lang": "pt-PT",
+  "sentence": "O novo painel é muito melhor do que o antigo.",
+  "target": "é muito melhor do que",
+  "register": "stakeholder-update",
+  "difficulty": 1,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0006",
+  "lang": "pt-PT",
+  "sentence": "Isso não é assim tão importante.",
+  "target": "não é assim tão importante",
+  "register": "casual-chat",
+  "difficulty": 1,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0007",
+  "lang": "pt-PT",
+  "sentence": "Queria só entrar em contacto consigo para falar sobre a renovação do contrato.",
+  "target": "entrar em contacto consigo para falar sobre",
+  "register": "formal-email",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0008",
+  "lang": "pt-PT",
+  "sentence": "O serviço foi abaixo e voltou a funcionar várias vezes durante a noite.",
+  "target": "foi abaixo e voltou a funcionar várias vezes",
+  "register": "incident-report",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0009",
+  "lang": "pt-PT",
+  "sentence": "No próximo trimestre vamos pôr mais pessoas a trabalhar no processo de registo.",
+  "target": "pôr mais pessoas a trabalhar no",
+  "register": "stakeholder-update",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0010",
+  "lang": "pt-PT",
+  "sentence": "Sinceramente, a reunião foi um bocado uma perda de tempo.",
+  "target": "foi um bocado uma perda de tempo",
+  "register": "casual-chat",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0011",
+  "lang": "pt-PT",
+  "sentence": "Diga-me, por favor, se houver mais alguma coisa que eu possa fazer para ajudar.",
+  "target": "se houver mais alguma coisa que eu possa fazer para ajudar",
+  "register": "formal-email",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0012",
+  "lang": "pt-PT",
+  "sentence": "Ela tem muito jeito para explicar coisas difíceis de uma forma simples.",
+  "target": "explicar coisas difíceis de uma forma simples",
+  "register": "everyday",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0013",
+  "lang": "pt-PT",
+  "sentence": "As duas equipas não falam muito uma com a outra.",
+  "target": "não falam muito uma com a outra",
+  "register": "stakeholder-update",
+  "difficulty": 2,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0014",
+  "lang": "pt-PT",
+  "sentence": "A cache não funcionou da maneira que nós pensávamos.",
+  "target": "não funcionou da maneira que nós pensávamos",
+  "register": "design-doc",
+  "difficulty": 3,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0015",
+  "lang": "pt-PT",
+  "sentence": "Resolvemos o problema por agora, mas é provável que volte a acontecer.",
+  "target": "Resolvemos o problema por agora",
+  "register": "incident-report",
+  "difficulty": 3,
+  "parallelSet": 0
+ },
+ {
+  "id": "a4p-pt-PT-0016",
+  "lang": "pt-PT",
+  "sentence": "Não tenho a certeza de que esta abordagem vá funcionar em grande escala.",
+  "target": "Não tenho a certeza de que esta abordagem vá funcionar",
+  "register": "design-doc",
+  "difficulty": 3,
+  "parallelSet": 0
+ }
+]

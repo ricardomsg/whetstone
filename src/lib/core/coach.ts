@@ -144,7 +144,7 @@ export function safeNew(ex: string, lang: unknown, raw: unknown, texts: string[]
 		const n = Number(r.syllables);
 		it = { exercise: 'A1', lang, target, pos: str(r.pos, 10) || undefined, prompt: { definition, example: example.includes(GAP) ? example : '', accept, hints: Number.isInteger(n) && n > 0 && n < 10 ? { syllables: n } : {} } };
 	} else if (ex === 'A4') {
-		const target = str(r.word, 40);
+		const target = str(r.word, 120);
 		const sentence = str(r.sentence, 260);
 		const register = str(r.register, 30).toLowerCase().replace(/[^a-z-]+/g, '-') || 'neutral';
 		if (!target || !sentence.toLowerCase().includes(target.toLowerCase())) return null;

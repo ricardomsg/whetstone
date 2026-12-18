@@ -13,7 +13,7 @@ export const GUIDANCE: Record<string, { title: string; why: string; how: string 
 	A4: {
 		title: 'Synonym ladder',
 		why: 'Precision comes from choosing among options you can actually produce. Generating alternatives first and judging them second builds range and judgement together.',
-		how: 'Write five words that could replace the flat word in this sentence. Pick the most precise one for this context and register, and say why in one line, ideally against the runner-up.'
+		how: 'Write up to five alternatives for the highlighted part of the sentence: a word, a phrase or the whole sentence. An alternative can be shorter or longer than what it replaces, as long as the rest of the sentence stays as it is. Pick the most precise one for this context and register, and say why in one line, ideally against the runner-up.'
 	},
 	A8: {
 		title: 'Translate it',
