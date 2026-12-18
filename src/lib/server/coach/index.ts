@@ -176,7 +176,11 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 			budgetUsd: 8
 		});
 		const done = written as { steps: number } | null;
-		if (!done) return { status: 'failed', day, forDate };
+		if (!done) {
+			// its last line says why it stopped; the log stays on the machine that runs the app
+			console.error(`nightly coach for ${day} ended without a review:`, oneLine(out?.text ?? '').slice(0, 400) || '(no last message)');
+			return { status: 'failed', day, forDate };
+		}
 		return { status: 'written', day, forDate, steps: done.steps, notes: out?.noted.length ?? 0 };
 	} finally {
 		running = false;
