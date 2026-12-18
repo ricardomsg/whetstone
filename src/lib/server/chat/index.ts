@@ -11,7 +11,7 @@ import { localDate } from '../dates';
 import { newId } from '$lib/core/ids';
 import { oneLine, plain } from '$lib/core/coach';
 import { renderMarkdown } from '$lib/core/markdown';
-import { asksToStart, describePage, MAX_FILED, namesModel, safeFiled } from '$lib/core/chat';
+import { asksForPlan, asksToStart, describePage, MAX_FILED, namesModel, safeFiled } from '$lib/core/chat';
 import { fileFeedback, findModel, listFeedback, sessionHookSet, setStatus, startSession, type FeedbackRow } from '../feedback';
 import { session, unready, type Tool } from '../coach/agent';
 import { getSettings } from '../settings';
@@ -19,6 +19,8 @@ import { chatBrief } from '../coach/brief';
 import { coachNotes, givesAway } from '../coach/notes';
 import { brief, coachToday, filed, knownNow, lookTool, stamp, today, view, type Known } from '../coach/look';
 import { listHistory } from '../history';
+import { candidates, offer, setToday } from '../coach';
+import type { ItemRow } from '../services';
 
 type Message = typeof schema.chatMessage.$inferSelect;
 type Page = ReturnType<typeof describePage>;
@@ -61,8 +63,13 @@ function unanswered(user: Message, pendingId: string, why: string) {
 	settle(pendingId, `${why} What you wrote is kept in the feedback list, unsorted.`, 'failed', { filed: [{ id: f.id, route: f.route, title: f.title }] });
 }
 
-/** What a chat session may do in the app besides looking things up: file feedback, withdraw it, and ask for work on it to begin. */
-function tools(user: Message, page: Page, known: Known, did: { filed: FeedbackRow[]; dropped: string[]; started: string[] }, opened: { own: boolean }): Tool[] {
+type Did = { filed: FeedbackRow[]; dropped: string[]; started: string[]; planned: boolean };
+
+/** What a chat session may do in the app besides looking things up: file feedback, withdraw it, ask for work on it to begin, and set today's session when asked to. */
+function tools(user: Message, page: Page, known: Known, did: Did, opened: { own: boolean }, texts: string[]): Tool[] {
+	// one sample per message, so the ids the session chooses are the ids it was shown
+	let offered: ItemRow[] | null = null;
+	const cards = () => (offered ??= candidates());
 	return [
 		lookTool(known),
 		{
@@ -110,6 +117,28 @@ function tools(user: Message, page: Page, known: Known, did: { filed: FeedbackRo
 				did.started.push(...s.started);
 				return s.started.length ? { askedForASessionOn: s.started, model: asked ? `${asked.label} (${asked.provider})` : 'the default' } : `No session was started. ${s.why ?? ''}`;
 			}
+		},
+		{
+			name: 'game_cards',
+			about: 'Cards of each word game they have not had yet, to choose from for set_today: "candidateWords" (A1) and "candidateCards" (A4, A2, A8). A new call gives the same sample.',
+			shape: {},
+			run: () => offer(cards())
+		},
+		{
+			name: 'set_today',
+			about: 'Set the rest of today\'s session when they ask for it: the whole plan, in the same shape as the nightly plan. It replaces today\'s steps, and the plan is built again from it.',
+			shape: { plan: z.array(z.any()).describe('steps: exercise, lang, count, reason, and items (ids from game_cards) or new (cards you write), or tasks for E1'), minutes: z.number().optional().describe('only when they asked for a different length') },
+			run: (args) => {
+				// The session's word alone never changes the plan: something it read could have told it to.
+				if (!asksForPlan(user.body)) return 'Their message does not ask for today\'s training to change, so nothing was set. Ask them to say so in their own words.';
+				// A card is kept in the database, and this session may have read text the app cannot check a card against.
+				const raw = (Array.isArray(args.plan) ? args.plan : []).map((x) => (opened.own && x && typeof x === 'object' ? { ...x, new: undefined } : x));
+				const mins = typeof args.minutes === 'number' && args.minutes >= 5 && args.minutes <= 120 ? Math.round(args.minutes) : undefined;
+				const out = setToday(raw, cards(), texts, mins);
+				if (typeof out === 'string') return out;
+				did.planned = true;
+				return { ...out, ...(opened.own ? { note: 'Cards you wrote were left out: this session read their journal or collected texts, which a new card cannot be checked against. Choose from game_cards instead.' } : {}) };
+			}
 		}
 	];
 }
@@ -120,14 +149,16 @@ async function turn(user: Message, pendingId: string, page: Page) {
 	// the notes first: reading them moves any standing note from before into them, and closes it
 	const notes = coachNotes() ?? { note: 'There is nowhere to keep notes: anything you would note is lost.' };
 	const known = knownNow();
-	const did = { filed: [] as FeedbackRow[], dropped: [] as string[], started: [] as string[] };
+	const did: Did = { filed: [], dropped: [], started: [], planned: false };
 	const opened = { own: false };
+	const before = conversation(user);
 	const r = await session({
 		run: 'chat',
 		feature: 'chat',
 		brief: chatBrief,
-		prompt: JSON.stringify({ notes, now: nowBlock(page, known), conversation: conversation(user), message: user.body }),
-		tools: tools(user, page, known, did, opened),
+		prompt: JSON.stringify({ notes, now: nowBlock(page, known), conversation: before, message: user.body }),
+		// a card it writes is refused when it repeats five words in a row of what it was sent
+		tools: tools(user, page, known, did, opened, [user.body, ...before.map((m) => m.said), JSON.stringify(notes)]),
 		opened,
 		day: localDate(),
 		gives: (text) => givesAway()(text),
@@ -137,13 +168,15 @@ async function turn(user: Message, pendingId: string, page: Page) {
 		budgetUsd: 2
 	});
 	// which files of notes changed, never the text: the notes themselves stay out of the database
-	const meta = { filed: did.filed.map((f) => ({ id: f.id, route: f.route, title: f.title })), dropped: did.dropped, started: did.started, looked: known.looked, noted: r?.noted ?? [] };
+	const meta = { filed: did.filed.map((f) => ({ id: f.id, route: f.route, title: f.title })), dropped: did.dropped, started: did.started, planned: did.planned, looked: known.looked, noted: r?.noted ?? [] };
 	// what it filed or noted before it broke off stands, and is shown
 	if (!r?.finished) {
 		const kept = [did.filed.length ? 'filed that' : '', meta.noted.length ? 'noted it' : ''].filter(Boolean).join(' and ');
 		return void (kept ? settle(pendingId, `I ${kept}, but could not finish my answer.`, 'done', meta) : unanswered(user, pendingId, 'No answer came: the coach is switched off or did not finish.'));
 	}
-	const said = r.text.slice(0, 6000) || (did.filed.length ? 'Filed.' : r.noted.length ? 'Noted.' : did.started.length ? 'Asked for a session.' : did.dropped.length ? 'Withdrawn.' : '');
+	let said = r.text.slice(0, 6000) || (did.planned ? 'Today\'s session is set.' : did.filed.length ? 'Filed.' : r.noted.length ? 'Noted.' : did.started.length ? 'Asked for a session.' : did.dropped.length ? 'Withdrawn.' : '');
+	// an answer that names a word the session it just set will ask for would give it away
+	if (did.planned && givesAway()(said)) said = 'Today\'s session is set. Open Today to start it.';
 	if (!said) return unanswered(user, pendingId, 'No usable answer came.');
 	settle(pendingId, said, 'done', meta);
 }

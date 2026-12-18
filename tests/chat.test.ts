@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { asksToStart, bounded, describePage, MAX_FILED, promptFor, safeLook, safeSourcePath, targetFor } from '../src/lib/core/chat';
+import { asksForPlan, asksToStart, bounded, describePage, MAX_FILED, promptFor, safeLook, safeSourcePath, targetFor } from '../src/lib/core/chat';
 import { agent, play, reset, sent } from './fake-agent';
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () => import('./fake-agent'));
@@ -44,6 +44,11 @@ it('an open attempt shows what the page shows and no trace of the answer, and ev
 it('takes a request to start work only from the owner\'s own words', () => {
 	for (const m of ['start a session on that now', 'Fix it.', 'go ahead', 'trata disso já', 'começa agora', 'Corrige isto']) expect(asksToStart(m)).toBe(true);
 	for (const m of ['the hint was wrong', 'why did I get 70?', 'I know that word', 'restart is slow', 'a nota estava errada']) expect(asksToStart(m)).toBe(false);
+});
+
+it('takes a request to change today\'s training only from the owner\'s own words', () => {
+	for (const m of ['give me a word rush on kitchen things', 'swap the ladder for translation', 'quero mais palavras hoje', 'make today longer']) expect(asksForPlan(m)).toBe(true);
+	for (const m of ['why did I get 70?', 'the hint was wrong', 'I liked that game', 'a nota estava errada']) expect(asksForPlan(m)).toBe(false);
 });
 
 it('takes the attempt and the language of the page the owner is on from its address, and trusts only a path to be a path', () => {
@@ -109,6 +114,21 @@ describe('a message', () => {
 		expect(seen()).toContain('a place where fruit trees grow');
 		expect(seen()).toContain('grove');
 		for (const leak of ['orchard', 'fruit garden', 'syllables', 'They picked apples']) expect(seen()).not.toContain(leak);
+	});
+
+	it('sets today\'s session with cards it wrote only when the owner asks', async () => {
+		const set = tool('set_today')({ plan: [{ exercise: 'A2', lang: 'en', count: 1, reason: 'r', new: [{ category: 'Things in a kitchen drawer' }] }] });
+		play([set], 'Done.');
+		say('why did I get 70?', '/');
+		await settled();
+		expect(agent.calls[0].results[0].out).toContain('nothing was set');
+		expect(db.select().from(schema.item).all().some((i) => i.source === 'coach')).toBe(false);
+		play([set], 'Set: one Word Rush round, Things in a kitchen drawer.');
+		say('give me a word rush on kitchen things now', '/');
+		await settled();
+		const plan = db.select().from(schema.dailySession).all().at(-1)!.plan as any[];
+		expect(plan.map((p) => [p.exercise, p.coach, p.items?.length])).toEqual([['A2', true, 1]]);
+		expect(thread().messages.at(-1)!.text).toBe('Set: one Word Rush round, Things in a kitchen drawer.');
 	});
 
 	it('sees the whole attempt once it is finished', async () => {

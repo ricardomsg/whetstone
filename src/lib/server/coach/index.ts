@@ -5,7 +5,10 @@
 // notes are kept in the database.
 import { z } from 'zod';
 import { error } from '@sveltejs/kit';
-import { sqlite } from '../db';
+import { desc, eq } from 'drizzle-orm';
+import { db, schema, sqlite } from '../db';
+import { localDate } from '../dates';
+import { planToday } from '../planner';
 import { env } from '../env';
 import { getSettings } from '../settings';
 import { coachCards, createCoachItem, getSkill, holdCard, unseenItems, zipfOf, type ItemRow } from '../services';
@@ -73,7 +76,7 @@ function training(day: string) {
 }
 
 /** Cards of each game the coach may choose from, not shown yet: the seed's and its own, nothing personal. A paused game offers only the coach's own cards. */
-function candidates(): ItemRow[] {
+export function candidates(): ItemRow[] {
 	const pick = (ex: string, lang: 'en' | 'pt-PT', n: number) => {
 		const all = unseenItems(ex, lang).filter((w) => (PAUSED[ex] ? w.source === 'coach' : w.source === 'seed' || w.source === 'coach'));
 		for (let i = all.length - 1; i > 0; i--) {
@@ -85,8 +88,14 @@ function candidates(): ItemRow[] {
 	return [...pick('A1', 'en', 160), ...pick('A1', 'pt-PT', 80), ...(['en', 'pt-PT'] as const).flatMap((l) => [...pick('A4', l, 30), ...pick('A2', l, 20), ...pick('A8', l, 30)])];
 }
 
+/** The cards offered to a session, as it is shown them. */
+export const offer = (words: ItemRow[]) => ({
+	candidateWords: words.filter((w) => w.exercise === 'A1').map((w) => ({ id: w.id, lang: w.lang, word: w.target })),
+	candidateCards: Object.fromEntries(['A4', 'A2', 'A8'].map((ex) => [ex, words.filter((w) => w.exercise === ex).map(shownCard)]))
+});
+
 /** What the coach is shown of a card it may choose: never the answer of a word game. */
-function shownCard(w: ItemRow) {
+export function shownCard(w: ItemRow) {
 	if (w.exercise === 'A2') return { id: w.id, lang: w.lang, kind: w.prompt.kind, prompt: w.prompt.prompt };
 	if (w.exercise === 'A4') return { id: w.id, lang: w.lang, sentence: w.prompt.sentence, part: w.target };
 	return { id: w.id, lang: w.lang, cue: w.prompt.cue, context: w.prompt.context };
@@ -103,7 +112,8 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 	if (running) error(409, 'The coach is already running');
 	const why = getSettings().llm['coach-daily'] === false ? 'The nightly review is switched off in Settings.' : unready();
 	if (why) return { status: 'off', day, forDate, why };
-	if (readCoach(forDate) && !force) return { status: 'exists', day, forDate };
+	const rerun = !!readCoach(forDate);
+	if (rerun && !force) return { status: 'exists', day, forDate };
 	running = true;
 	try {
 		const own = ownWords(day);
@@ -153,6 +163,8 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 			prompt: JSON.stringify({
 				day,
 				sessionFor: forDate,
+				// asked for again: without this, a session that finds the earlier review declines to write another
+				...(rerun ? { rerun: true } : {}),
 				training: t,
 				metrics: text ? journalMetrics(text, { lang, zipf: (w) => zipfOf(w, lang) }) : null,
 				previous,
@@ -163,8 +175,7 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 				session: { minutes: getSettings().sessionMinutes, minutesEach: { A1: 1, A2: 1.5, A4: 3, A8: 1, B2: 0.5, B3: 2, E1: 'as you set it' } },
 				...kinds,
 				cards,
-				candidateWords: words.filter((w) => w.exercise === 'A1').map((w) => ({ id: w.id, lang: w.lang, word: w.target })),
-				candidateCards: Object.fromEntries(['A4', 'A2', 'A8'].map((ex) => [ex, words.filter((w) => w.exercise === ex).map(shownCard)]))
+				...offer(words)
 			}),
 			tools: [{ name: 'submit_review', about: 'Submit the review of the day and the plan of the next session. The app checks it and writes the review file. Once, unless it is refused.', shape: SHAPE, run: submit }, lookTool(knownNow())],
 			day,
@@ -306,6 +317,25 @@ function render(forDate: string, day: string, r: z.infer<typeof Review>, steps: 
 	if (cards.held || cards.brought) out.push('## Review cards', '', [cards.held && `${cards.held} held back as of little use for now.`, cards.brought && `${cards.brought} brought back.`].filter(Boolean).join(' '), '');
 	out.push('## What it read', '', `Your training and ${read} from ${day}, ${forDate === day ? 'so far' : '05:00 to 05:00'}.${own.dropped ? ` ${own.dropped} messages were left out as pasted, written by an agent or too short.` : ''}${own.truncated ? ' The day was longer than the limit, so part of it was left out.' : ''}${own.unreadable ? ` ${own.unreadable} collected files could not be read.` : ''} Read by ${env.modelCoach}. ${basis(day)}`);
 	return out.join('\n') + '\n' + stepsBlock(steps);
+}
+
+/**
+ * Today's session as the chat sets it, when the owner asks: the same checks as at night, on the cards the session was
+ * offered and against the texts it was sent. A prompt task needs a proven misreading, which only the night has, so the
+ * chat sets none. The steps replace those in today's review file, or start a file of their own, and the plan is built
+ * again from them. Returns what was taken, never the cards' words.
+ */
+export function setToday(raw: unknown, words: ItemRow[], texts: string[], minutes?: number): { steps: { exercise: string; lang: string; count: number }[]; plan: string } | string {
+	if (!journalAvailable()) return 'The journal folder is not mounted, so there is nowhere to keep the plan.';
+	const date = localDate();
+	const r = { summary: '', going_well: [], focus: [], pieces: [], words: [], plan: raw } as z.infer<typeof Review>;
+	const steps = build(r, words, texts, [], [], []);
+	if (!steps.length) return 'Nothing was taken: no step was a known exercise in en or pt-PT with something to do.';
+	const md = readCoach(date);
+	writeCoach(date, (md ? withoutSteps(md) : `# Coach, for ${date}\n\nSet in the chat.\n`) + stepsBlock(steps));
+	const now = db.select().from(schema.dailySession).where(eq(schema.dailySession.date, date)).orderBy(desc(schema.dailySession.createdAt)).get();
+	const p = planToday(minutes ?? now?.minutes ?? getSettings().sessionMinutes, now?.lang ?? getSettings().defaultLang);
+	return { steps: steps.map((s) => ({ exercise: s.exercise, lang: s.lang, count: s.count })), plan: (p.plan as { exercise: string; lang: string; count: number }[]).map((s) => `${s.exercise} ${s.lang} ×${s.count}`).join(', ') };
 }
 
 /** The review that shapes a date's session, or null. */

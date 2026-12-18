@@ -76,7 +76,7 @@ export function today() {
 	return {
 		minutes: plan.minutes,
 		lang: plan.lang,
-		steps: (plan.plan as PlanStep[]).filter((p) => !PAUSED[p.exercise] || (p.coach && p.items?.length)).map((p) => ({ exercise: p.exercise, lang: p.lang, count: p.count, done: Math.min(p.count, progress[`${p.exercise}:${p.lang}`] ?? 0), chosenBy: p.coach ? 'the nightly coach' : 'the rules', ...(p.coach ? {} : { reason: p.reason }) })),
+		steps: (plan.plan as PlanStep[]).filter((p) => !PAUSED[p.exercise] || (p.coach && p.items?.length)).map((p) => ({ exercise: p.exercise, lang: p.lang, count: p.count, done: Math.min(p.count, progress[`${p.exercise}:${p.lang}`] ?? 0), chosenBy: p.coach ? 'you, the coach' : 'the rules', ...(p.coach ? {} : { reason: p.reason }) })),
 		reviewsDue: dueCount()
 	};
 }
