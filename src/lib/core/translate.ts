@@ -54,3 +54,10 @@ export function shapeHint(target: string, lang: string, syllables?: number, stre
 	if (syllables && stress && syllables > 1) s += pt ? `, acento na ${stress}.ª` : `, stress on syllable ${stress}`;
 	return s;
 }
+
+/** Review (B2) reads `definition` and `example`; for a translation they are the cue and the gapped sentence. */
+export function reviewFields(cue: string, context: string, gapped: string, lang: string) {
+	const c = context.trim();
+	const definition = lang === 'pt-PT' ? `In Portuguese: “${cue}”${c ? `, as in “${c}”` : ''}` : `Em inglês: “${cue}”${c ? `, como em “${c}”` : ''}`;
+	return { definition, example: gapped.trim() };
+}

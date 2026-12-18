@@ -117,16 +117,17 @@ export function notesForOwner(): { where: string; instructions: string; files: {
  * Whether a note would give something away. The notes are shown to the owner and quoted in the chat, so a note may not
  * name a word that a drill is about to ask for (one with a review card, in today's plan or in a drill that is open),
  * nor repeat four words in a row of "hidden": what an exercise not answered yet will be judged on. A4 is left out, as
- * its word stands in the sentence it shows, and so are paused drills. This holds when the note is written: a word
+ * its word stands in the sentence it shows, and so are the cards of paused drills, unless the coach set them for today. This holds when the note is written: a word
  * noted today can get a card tomorrow.
  */
 export function givesAway(o: { also?: string[]; hidden?: string[] } = {}): (text: string) => boolean {
 	const words = new Set((o.also ?? []).filter(Boolean));
 	const add = (rows: unknown[]) => rows.forEach((r) => (r as { w: string | null }).w && words.add((r as { w: string }).w));
-	const out = ['A4', ...Object.keys(PAUSED)];
-	const not = `i.exercise NOT IN (${out.map(() => '?').join(',')})`;
-	add(sqlite.prepare(`SELECT DISTINCT i.target w FROM card c JOIN item i ON i.id = c.item_id WHERE c.suspended = 0 AND ${not}`).all(...out));
-	add(sqlite.prepare(`SELECT DISTINCT i.target w FROM attempt a JOIN item i ON i.id = a.item_id WHERE a.finished_at IS NULL AND a.started_at > ? AND ${not}`).all(Date.now() - 24 * 3_600_000, ...out));
+	const resting = ['A4', ...Object.keys(PAUSED)];
+	add(sqlite.prepare(`SELECT DISTINCT i.target w FROM card c JOIN item i ON i.id = c.item_id WHERE c.suspended = 0 AND i.exercise NOT IN (${resting.map(() => '?').join(',')})`).all(...resting));
+	// a paused drill opens only on a card the coach set, so what is open or planned counts for it too
+	const out = ['A4'];
+	add(sqlite.prepare(`SELECT DISTINCT i.target w FROM attempt a JOIN item i ON i.id = a.item_id WHERE a.finished_at IS NULL AND a.started_at > ? AND i.exercise != 'A4'`).all(Date.now() - 24 * 3_600_000));
 	const plan = sqlite.prepare('SELECT plan FROM daily_session WHERE date = ? ORDER BY created_at DESC LIMIT 1').get(localDate()) as { plan: string } | undefined;
 	const ids = plan ? (JSON.parse(plan.plan) as { exercise: string; items?: string[] }[]).filter((s) => !out.includes(s.exercise)).flatMap((s) => s.items ?? []) : [];
 	if (ids.length) add(sqlite.prepare(`SELECT target w FROM item WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids));

@@ -131,7 +131,7 @@ export function planToday(minutes?: number, lang?: string) {
 
 	// 1. due reviews, capped; every due card in either language, so none is left behind
 	// what the nightly coach chose, when there is a review for today and the language fits; it may also say when, and how many, reviews come
-	const coached = (coachFor(date)?.steps ?? []).filter((c) => !PAUSED[c.exercise] && (!lang || L === 'mixed' || c.lang === 'mixed' || c.lang === L));
+	const coached = (coachFor(date)?.steps ?? []).filter((c) => (!lang || L === 'mixed' || c.lang === 'mixed' || c.lang === L));
 	const reviewsPlaced = coached.some((c) => c.exercise === 'B2');
 	const due = reviewsPlaced ? 0 : Math.min(dueCount(), s.reviewCap, Math.floor((mins * 0.35) / MINUTES.B2));
 	if (due > 0) {
@@ -159,8 +159,8 @@ export function planToday(minutes?: number, lang?: string) {
 		plan.push({ exercise: c.exercise, lang: c.lang, count: n, reason: 'Chosen by your coach.', href: q(c.exercise, c.lang), coach: true, ...(c.items ? { items: c.items.slice(0, n) } : {}) });
 		budget -= n * (MINUTES[c.exercise] ?? 2);
 	}
-	// The coach designed the session: the rules below fill in only when it left at least half of the time open.
-	const coachFilled = plan.some((p) => p.coach) && budget < mins / 2;
+	// The coach designs the whole session: the rules below build it only when there is no review for the day.
+	const coachFilled = plan.some((p) => p.coach);
 	// 2. drills targeting the top weaknesses
 	const weak = weaknesses().filter((w) => ['A1', 'A2', 'A4', 'A8', 'B3'].includes(w.exercise) && !PAUSED[w.exercise]);
 	for (const w of coachFilled ? [] : weak.slice(0, mins >= 15 ? 2 : 1)) {
@@ -208,10 +208,10 @@ export function todayPlan() {
 	const plan = planToday();
 	const progress = stepProgress(plan.id);
 	const capLeft = Math.max(0, getSettings().reviewCap - reviewsToday());
-	// a plan saved before an exercise was paused keeps its row; the paused step is only left out here
+	// a plan saved before an exercise was paused keeps its row; the paused step is only left out here, unless it holds the coach's cards
 	const coach = coachFor(plan.date);
 	const why = (p: PlanStep) => (p.coach && coach?.steps.find((c) => c.exercise === p.exercise && c.lang === p.lang)?.reason) || p.reason;
-	const steps = (plan.plan as PlanStep[]).filter((p) => !PAUSED[p.exercise]).map((p) => (p.exercise === 'B2' ? { ...p, count: Math.min(p.count, (progress[`B2:${p.lang}`] ?? 0) + Math.min(dueCount(p.lang), capLeft)) } : p)).map((p) => (p.exercise === 'E1' ? { ...p, count: Math.min(p.count, (progress[`E1:${p.lang}`] ?? 0) + tasksLeft(plan.date, p.lang).length) } : p)).map(({ items: _hidden, ...p }) => ({ ...p, reason: why(p) }));
+	const steps = (plan.plan as PlanStep[]).filter((p) => !PAUSED[p.exercise] || (p.coach && p.items?.length)).map((p) => (p.exercise === 'B2' ? { ...p, count: Math.min(p.count, (progress[`B2:${p.lang}`] ?? 0) + Math.min(dueCount(p.lang), capLeft)) } : p)).map((p) => (p.exercise === 'E1' ? { ...p, count: Math.min(p.count, (progress[`E1:${p.lang}`] ?? 0) + tasksLeft(plan.date, p.lang).length) } : p)).map(({ items: _hidden, ...p }) => ({ ...p, reason: why(p) }));
 	return { plan: { ...plan, plan: steps }, progress, coached: steps.some((p) => p.coach) };
 }
 

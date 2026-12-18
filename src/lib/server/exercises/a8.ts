@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { error } from '@sveltejs/kit';
 import { sentenceUsesWord } from '$lib/core/text';
-import { matchTranslation, isTrap, isCue, shapeHint } from '$lib/core/translate';
+import { matchTranslation, isTrap, isCue, shapeHint, reviewFields } from '$lib/core/translate';
 import { scoreA1 } from '$lib/core/scoring';
 import { newId } from '$lib/core/ids';
 import { db, schema } from '../db';
@@ -52,8 +52,9 @@ export function hintText(it: ItemRow, level: number): string {
 	}
 }
 
-export function start(lang: Lang, ctx: { dailySessionId?: string | null; itemId?: string } = {}) {
-	if (PAUSED.A8) error(409, PAUSED.A8);
+/** While Translate it is paused, only a card the coach set in today's plan can be started (`fromPlan`). */
+export function start(lang: Lang, ctx: { dailySessionId?: string | null; itemId?: string; fromPlan?: boolean } = {}) {
+	if (PAUSED.A8 && !ctx.fromPlan) error(409, PAUSED.A8);
 	const own = ctx.itemId ? getItem(ctx.itemId) : undefined;
 	const it = own && own.active && own.exercise === 'A8' && own.lang === lang ? own : chooseItem('A8', lang, 'WR', { preferSources: ['missed'] });
 	if (!it) error(404, `No translation items for ${lang}. Run the seed.`);
@@ -267,11 +268,4 @@ export async function captureMiss(p: { cue: string; context?: string; lang: Lang
 		.run();
 	if (reviewable(r.target)) ensureCard(id, ['missed']);
 	return id;
-}
-
-/** Review (B2) reads `definition` and `example`; for a translation they are the cue and the gapped sentence. */
-export function reviewFields(cue: string, context: string, gapped: string, lang: string) {
-	const c = context.trim();
-	const definition = lang === 'pt-PT' ? `In Portuguese: “${cue}”${c ? `, as in “${c}”` : ''}` : `Em inglês: “${cue}”${c ? `, como em “${c}”` : ''}`;
-	return { definition, example: gapped.trim() };
 }

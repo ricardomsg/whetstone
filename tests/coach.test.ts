@@ -22,6 +22,7 @@ import { writeCoach } from '../src/lib/server/journal/store';
 import { coachCards, dueCount, ensureCard, heldCount, releaseHeld } from '../src/lib/server/services';
 import { overrideScore } from '../src/lib/server/analytics';
 import * as E1 from '../src/lib/server/exercises/e1';
+import * as A8 from '../src/lib/server/exercises/a8';
 import { fileFeedback } from '../src/lib/server/feedback';
 import { coachFolder } from '../src/lib/server/coach/notes';
 
@@ -57,9 +58,14 @@ const reply = (o: object) => complete.mockResolvedValue({ text: JSON.stringify(o
 describe('what is accepted from the model', () => {
 	const offered = new Map([['w1', 'A1:en'], ['w2', 'A1:en'], ['p1', 'A1:pt-PT'], ['s1', 'A4:en']]);
 	const step = (o: object) => ({ exercise: 'A1', lang: 'en', count: 5, reason: 'r', ...o }) as any;
-	it('refuses unknown and paused exercises, languages, duplicates, and bounds the counts', () => {
-		const s = safeSteps([step({ exercise: 'D2' }), step({ exercise: 'A8' }), step({ lang: 'pt-BR' }), step({ count: 900 }), step({}), step({ exercise: 'A4', count: -3 })], { A8: 'paused' }, offered);
+	it('refuses unknown exercises, languages, duplicates, and bounds the counts', () => {
+		const s = safeSteps([step({ exercise: 'D2' }), step({ lang: 'pt-BR' }), step({ count: 900 }), step({}), step({ exercise: 'A4', count: -3 })], {}, offered);
 		expect(s.map((x) => [x.exercise, x.count])).toEqual([['A1', 20], ['A4', 1]]);
+	});
+	it('runs a paused exercise only on the cards set for it, as many as there are', () => {
+		const cards = new Map([...offered, ['t1', 'A8:pt-PT']]);
+		expect(safeSteps([step({ exercise: 'A8', lang: 'pt-PT' })], { A8: 'paused' }, cards)).toEqual([]);
+		expect(safeSteps([step({ exercise: 'A8', lang: 'pt-PT', items: ['t1'] })], { A8: 'paused' }, cards)).toMatchObject([{ exercise: 'A8', count: 1, items: ['t1'] }]);
 	});
 	it('keeps only offered items, of the step language and of the step exercise', () => {
 		expect(safeSteps([step({ items: ['w1', 'w1', 'p1', 'made-up', 'w2'] })], {}, offered)[0].items).toEqual(['w1', 'w2']);
@@ -100,6 +106,10 @@ describe('what is accepted from the model', () => {
 		expect(fresh({ word: 'big', sentence: 'That is a large ask.' }, 'A4')).toBeNull();
 		expect(fresh({ word: 'big', sentence: 'That is a big ask.', register: 'casual chat' }, 'A4')).toMatchObject({ target: 'big', prompt: { register: 'casual-chat' } });
 		expect(fresh({ category: 'Ways to disagree politely' }, 'A2')).toMatchObject({ prompt: { kind: 'semantic' } });
+		const card = { cue: 'deadline', context: 'The deadline is Friday.', word: 'prazo', gapped: 'O ___ é sexta.' };
+		expect(safeNew('A8', 'pt-PT', card, [], sentenceUsesWord)).toMatchObject({ target: 'prazo', prompt: { cue: 'deadline', gapped: 'O ___ é sexta.', kind: 'word' } });
+		expect(safeNew('A8', 'pt-PT', { ...card, context: 'Friday is the end.' }, [], sentenceUsesWord)).toBeNull();
+		expect(safeNew('A8', 'pt-PT', { ...card, context: 'The deadline, o prazo, is Friday.' }, [], sentenceUsesWord)).toBeNull();
 		expect(safeNew('B3', 'en', w, [], sentenceUsesWord)).toBeNull();
 	});
 	it('counts a quote only when it was really written', () => {
@@ -289,11 +299,10 @@ describe('the session', () => {
 			expect(() => todayPlan(), plan).not.toThrow();
 		}
 	});
-	it('fills a long session by the rules when the coach chose little, and skips Use it with no words', () => {
+	it('adds nothing of the rules to a session the coach planned, even with time left, and skips Use it with no words', () => {
 		writeCoach(localDate(), '# Coach\n' + stepsBlock([{ exercise: 'B3', lang: 'pt-PT', count: 3, reason: 'r' }, { exercise: 'A1', lang: 'en', count: 3, reason: 'r' }]));
 		const p = planToday(30, 'mixed').plan as any[];
-		expect(p.some((s) => s.exercise === 'B3')).toBe(false);
-		expect(p.length).toBeGreaterThan(1);
+		expect(p.filter((s) => s.exercise !== 'B2').map((s) => [s.exercise, s.coach])).toEqual([['A1', true]]);
 	});
 	it('falls back to the rules without a review, or with the journal folder gone', () => {
 		expect(todayPlan().coached).toBe(false);
@@ -323,6 +332,15 @@ describe('more freedom', () => {
 		expect(items.map((i) => i.target)).toEqual(['lucid']);
 		const p = planToday(30, 'mixed');
 		expect(plannedItem(p.id, 'A1', 'en')).toBe(items[0].id);
+	});
+	it('runs a paused game on the cards it wrote for it, and on nothing else of it', async () => {
+		const card = { cue: 'deadline', context: 'The deadline is Friday.', word: 'prazo', gapped: 'O ___ é sexta.' };
+		await run({ plan: [{ exercise: 'A8', lang: 'pt-PT', count: 3, reason: 'r', new: [card] }] });
+		const p = planToday(15, 'mixed');
+		const id = plannedItem(p.id, 'A8', 'pt-PT')!;
+		expect(todayPlan().plan.plan.find((s) => s.exercise === 'A8')).toMatchObject({ count: 1 });
+		expect(A8.start('pt-PT', { itemId: id, fromPlan: true, dailySessionId: p.id }).item).toMatchObject({ cue: 'deadline', source: 'coach' });
+		expect(() => A8.start('pt-PT', {})).toThrow();
 	});
 	it('drops a written word the review or an exercise gives away', async () => {
 		await run({ plan: [{ ...plan[0], tasks: [{ ...task, material: 'A lucid ferry.' }] }, plan[2]] });

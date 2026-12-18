@@ -294,7 +294,10 @@ export function releaseHeld() {
 /** Keep an item the coach wrote. One that exists already is not written twice: the existing one is used if it was never shown. */
 export function createCoachItem(n: NewItem): ItemRow | undefined {
 	// every item counts, the benchmark's and the retired ones too: those are never to be practised
-	const same = (sqlite.prepare('SELECT * FROM item WHERE exercise = ? AND lang = ?').all(n.exercise, n.lang) as any[]).map(toItem).find((i) => (n.exercise === 'A1' ? i.target?.toLowerCase() === n.target : n.exercise === 'A4' ? i.prompt.sentence === n.prompt.sentence : String(i.prompt.prompt).toLowerCase() === String(n.prompt.prompt).toLowerCase()));
+	const lower = (x: unknown) => String(x ?? '').toLowerCase();
+	const same = (sqlite.prepare('SELECT * FROM item WHERE exercise = ? AND lang = ?').all(n.exercise, n.lang) as any[])
+		.map(toItem)
+		.find((i) => (n.exercise === 'A1' ? i.target?.toLowerCase() === n.target : n.exercise === 'A4' ? i.prompt.sentence === n.prompt.sentence : n.exercise === 'A8' ? lower(i.prompt.cue) === lower(n.prompt.cue) && lower(i.target) === lower(n.target) : lower(i.prompt.prompt) === lower(n.prompt.prompt)));
 	if (same) return same.active && same.parallelSet === 0 && unseenItems(n.exercise, n.lang).some((i) => i.id === same.id) ? same : undefined;
 	const zipf = n.exercise === 'A1' ? zipfOf(n.target!, n.lang) : null;
 	const band = bandOf(zipf);

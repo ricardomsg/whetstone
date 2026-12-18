@@ -91,13 +91,13 @@ export function pastedLines(answer: string, material: string): string[] {
 	});
 }
 
-/** Keep only known, unpaused exercises, one step per exercise and language, with counts and items inside what was offered (id → "exercise:lang"). Takes anything. */
+/** Keep only known exercises, one step per exercise and language, with counts and items inside what was offered (id → "exercise:lang"). A paused exercise is kept only for the cards the coach set for it. Takes anything. */
 export function safeSteps(raw: unknown, paused: Record<string, string>, offered: Map<string, string>): CoachStep[] {
 	const out: CoachStep[] = [];
 	for (const x of arr(raw)) {
 		const s = obj(x);
 		const ex = typeof s.exercise === 'string' ? s.exercise : '';
-		if (!Object.hasOwn(COACH_LIMITS, ex) || paused[ex]) continue;
+		if (!Object.hasOwn(COACH_LIMITS, ex)) continue;
 		const lang = ex === 'B2' ? 'mixed' : s.lang;
 		if (lang !== 'en' && lang !== 'pt-PT' && lang !== 'mixed') continue;
 		if ((lang === 'mixed') !== (ex === 'B2') || out.some((o) => o.exercise === ex && o.lang === lang)) continue;
@@ -115,12 +115,17 @@ export function safeSteps(raw: unknown, paused: Record<string, string>, offered:
 		}
 		if (out.length === MAX_STEPS) break;
 	}
-	return out;
+	return onlyCards(out, paused);
+}
+
+/** A paused exercise runs only on the cards the coach set for it, as many as there are: nothing else of it is served. */
+export function onlyCards(steps: CoachStep[], paused: Record<string, string>): CoachStep[] {
+	return steps.filter((s) => !paused[s.exercise] || s.items?.length).map((s) => (paused[s.exercise] ? { ...s, count: s.items!.length } : s));
 }
 
 /** Items the coach wrote for a step: what the database may keep, so nothing that repeats the owner's text gets through. */
 export interface NewItem {
-	exercise: 'A1' | 'A2' | 'A4';
+	exercise: 'A1' | 'A2' | 'A4' | 'A8';
 	lang: 'en' | 'pt-PT';
 	target: string | null;
 	prompt: Record<string, unknown>;
@@ -129,6 +134,8 @@ export interface NewItem {
 
 const str = (x: unknown, n: number) => oneLine(typeof x === 'string' ? x : '').slice(0, n).trim();
 const GAP = '___';
+// oneLine() would take the blank for markup, so it is carried through as one character
+const gapped = (x: unknown, n: number) => (typeof x === 'string' ? oneLine(x.replace(/_{2,}/g, '\u2423')).slice(0, n).replace(/\u2423/g, GAP) : '');
 
 export function safeNew(ex: string, lang: unknown, raw: unknown, texts: string[], uses: (text: string, word: string) => boolean): NewItem | null {
 	if (lang !== 'en' && lang !== 'pt-PT') return null;
@@ -137,7 +144,7 @@ export function safeNew(ex: string, lang: unknown, raw: unknown, texts: string[]
 	if (ex === 'A1') {
 		const target = str(r.word, 40).toLowerCase();
 		const definition = str(r.definition, 220);
-		const example = typeof r.example === 'string' ? oneLine(r.example.replace(/_{2,}/g, '\u2423')).slice(0, 220).replace(/\u2423/g, GAP) : '';
+		const example = gapped(r.example, 220);
 		if (!/^[\p{L}][\p{L}'’ -]*$/u.test(target) || target.split(' ').length > 3 || !definition) return null;
 		if (uses(definition, target) || (example && uses(example, target))) return null; // it would give itself away
 		const accept = [target, ...arr(r.accept).map((a) => str(a, 40).toLowerCase()).filter((a) => a && !uses(`${definition} ${example}`, a))].slice(0, 5);
@@ -153,6 +160,17 @@ export function safeNew(ex: string, lang: unknown, raw: unknown, texts: string[]
 		const prompt = str(r.category, 80);
 		if (!prompt) return null;
 		it = { exercise: 'A2', lang, target: null, prompt: { kind: 'semantic', prompt } };
+	} else if (ex === 'A8') {
+		// lang is the language of the answer; the cue and its sentence are in the other one
+		const target = str(r.word, 60);
+		const cue = str(r.cue, 60);
+		const context = str(r.context, 220);
+		const accept = arr(r.accept).map((a) => str(a, 60)).filter((a) => a && a.toLowerCase() !== target.toLowerCase()).slice(0, 5);
+		if (!target || !cue || !context.toLowerCase().includes(cue.toLowerCase())) return null;
+		if ([target, ...accept].some((w) => uses(context, w))) return null; // the sentence is shown before the answer
+		const gap = gapped(r.gapped, 220);
+		const kind = ['word', 'phrase', 'idiom'].includes(r.kind as string) ? (r.kind as string) : target.includes(' ') ? 'phrase' : 'word';
+		it = { exercise: 'A8', lang, target, pos: str(r.pos, 10) || undefined, prompt: { cue, context, gapped: gap.includes(GAP) && !uses(gap, target) ? gap : '', trap: str(r.trap, 60), note: str(r.note, 200), kind, category: 'coach', accept, hints: {} } };
 	}
 	if (!it || sharesRun([it.target ?? '', ...Object.values(it.prompt).flat()].filter((v): v is string => typeof v === 'string'), texts)) return null;
 	return it;

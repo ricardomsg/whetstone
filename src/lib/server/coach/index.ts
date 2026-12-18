@@ -12,7 +12,8 @@ import { coachCards, createCoachItem, getSkill, holdCard, unseenItems, zipfOf, t
 import { PAUSED } from '$lib/content/paused';
 import { sentenceUsesWord } from '$lib/core/text';
 import { guessLang, journalMetrics } from '$lib/core/journal';
-import { addDays, basis, fiveOClock, isQuoteFrom, oneLine, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, sharesRun, stepsBlock, withoutSteps, type CoachStep, type CoachTask, type Misread, type TaskSource } from '$lib/core/coach';
+import { addDays, basis, fiveOClock, isQuoteFrom, oneLine, onlyCards, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, sharesRun, stepsBlock, withoutSteps, type CoachStep, type CoachTask, type Misread, type NewItem, type TaskSource } from '$lib/core/coach';
+import { reviewFields } from '$lib/core/translate';
 import { journalAvailable, readCoach, readWork, writeCoach } from '../journal/store';
 import { byKind, GAP, ownWords, wordsAvailable } from './words';
 import { coachNotes, givesAway } from './notes';
@@ -71,17 +72,24 @@ function training(day: string) {
 	};
 }
 
-/** A sample of words not shown yet, for the coach to choose from: seed vocabulary, nothing personal. */
-function candidates() {
-	const pick = (lang: 'en' | 'pt-PT', n: number) => {
-		const all = unseenItems('A1', lang).filter((w) => w.source === 'seed' || w.source === 'coach');
+/** Cards of each game the coach may choose from, not shown yet: the seed's and its own, nothing personal. A paused game offers only the coach's own cards. */
+function candidates(): ItemRow[] {
+	const pick = (ex: string, lang: 'en' | 'pt-PT', n: number) => {
+		const all = unseenItems(ex, lang).filter((w) => (PAUSED[ex] ? w.source === 'coach' : w.source === 'seed' || w.source === 'coach'));
 		for (let i = all.length - 1; i > 0; i--) {
 			const j = Math.floor(Math.random() * (i + 1));
 			[all[i], all[j]] = [all[j], all[i]];
 		}
 		return all.slice(0, n);
 	};
-	return [...pick('en', 160), ...pick('pt-PT', 80)];
+	return [...pick('A1', 'en', 160), ...pick('A1', 'pt-PT', 80), ...(['en', 'pt-PT'] as const).flatMap((l) => [...pick('A4', l, 30), ...pick('A2', l, 20), ...pick('A8', l, 30)])];
+}
+
+/** What the coach is shown of a card it may choose: never the answer of a word game. */
+function shownCard(w: ItemRow) {
+	if (w.exercise === 'A2') return { id: w.id, lang: w.lang, kind: w.prompt.kind, prompt: w.prompt.prompt };
+	if (w.exercise === 'A4') return { id: w.id, lang: w.lang, sentence: w.prompt.sentence, part: w.target };
+	return { id: w.id, lang: w.lang, cue: w.prompt.cue, context: w.prompt.context };
 }
 
 export type CoachRun = { status: 'written' | 'exists' | 'nothing' | 'waiting' | 'off' | 'failed'; day: string; forDate: string; steps?: number; notes?: number; why?: string };
@@ -152,10 +160,11 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 				notes: coachNotes(),
 				// the exercises it wrote for that day, with the answers and what was said about them
 				exerciseWork: readWork(day).slice(-20_000),
-				session: { minutes: getSettings().sessionMinutes, minutesEach: { A1: 1, A2: 1.5, A4: 3, B2: 0.5, B3: 2, E1: 'as you set it' } },
+				session: { minutes: getSettings().sessionMinutes, minutesEach: { A1: 1, A2: 1.5, A4: 3, A8: 1, B2: 0.5, B3: 2, E1: 'as you set it' } },
 				...kinds,
 				cards,
-				candidateWords: words.map((w) => ({ id: w.id, lang: w.lang, word: w.target }))
+				candidateWords: words.filter((w) => w.exercise === 'A1').map((w) => ({ id: w.id, lang: w.lang, word: w.target })),
+				candidateCards: Object.fromEntries(['A4', 'A2', 'A8'].map((ex) => [ex, words.filter((w) => w.exercise === ex).map(shownCard)]))
 			}),
 			tools: [{ name: 'submit_review', about: 'Submit the review of the day and the plan of the next session. The app checks it and writes the review file. Once, unless it is refused.', shape: SHAPE, run: submit }, lookTool(knownNow())],
 			day,
@@ -195,9 +204,10 @@ function earlier(day: string): { day: string; focus: string }[] {
 /** The plan as the app will run it: the coach's own items are kept in the item table, and what would give an answer away is left out. */
 function build(r: z.infer<typeof Review>, words: ItemRow[], texts: string[], prompts: string[], misread: Misread[], written: string[]): CoachStep[] {
 	const raw = Array.isArray(r.plan) ? (r.plan as Record<string, unknown>[]).filter((s) => s && typeof s === 'object') : [];
-	const offered = new Map(words.map((w) => [w.id, `A1:${w.lang}`]));
+	const offered = new Map(words.map((w) => [w.id, `${w.exercise}:${w.lang}`]));
 	const byId = new Map(words.map((w) => [w.id, w]));
-	const steps = safeSteps(r.plan, PAUSED, offered)
+	// a paused game is kept here for the cards written below, and dropped at the end when it has none
+	const steps = safeSteps(r.plan, {}, offered)
 		.map((s) => {
 			if (!s.tasks) return s;
 			// an exercise may not be made of a prompt, and a prompt is trained only when one was misread
@@ -211,18 +221,21 @@ function build(r: z.infer<typeof Review>, words: ItemRow[], texts: string[], pro
 		})
 		.filter((s) => !s.tasks || s.tasks.length);
 	const shown = [r.summary, ...r.going_well, ...[...r.focus, ...r.words].flatMap((x) => Object.values(x)), ...r.pieces.flatMap((p) => [p.why, p.sharper, ...p.errors.map((e) => e.better)]), ...misread.flatMap((m) => [m.missing, m.better]), ...steps.flatMap((s) => [s.reason, ...(s.tasks ?? []).flatMap((t) => [t.title, t.instruction, t.material, ...t.criteria, ...Object.values(t.source ?? {})])])].join('\n');
-	const named = (w: ItemRow | undefined) => [w?.target ?? '', ...((w?.prompt.accept as string[]) ?? [])].some((x) => x && sentenceUsesWord(shown, x));
-	return steps.map(({ items, ...s }) => {
+	// a card whose answer the review names is dropped; an A4 part and an A2 category are shown anyway, so they are no answer
+	const named = (w: ItemRow | undefined) => (w?.exercise === 'A1' || w?.exercise === 'A8') && [w.target ?? '', ...((w.prompt.accept as string[]) ?? [])].some((x) => x && sentenceUsesWord(shown, x));
+	const withCards = steps.map(({ items, ...s }) => {
 		const own = raw.find((x) => x.exercise === s.exercise && x.lang === s.lang)?.new;
 		const fresh = (Array.isArray(own) ? own : [])
 			.slice(0, s.count)
 			.map((n) => safeNew(s.exercise, s.lang, n, texts, sentenceUsesWord))
-			.filter((n) => n && !(n.exercise === 'A1' && sentenceUsesWord(shown, n.target!)))
-			.map((n) => createCoachItem(n!)?.id)
+			.filter((n): n is NewItem => !!n && !((n.exercise === 'A1' || n.exercise === 'A8') && [n.target!, ...((n.prompt.accept as string[]) ?? [])].some((x) => sentenceUsesWord(shown, x))))
+			.map((n) => (n.exercise === 'A8' ? { ...n, prompt: { ...n.prompt, ...reviewFields(String(n.prompt.cue), String(n.prompt.context), String(n.prompt.gapped), n.lang) } } : n))
+			.map((n) => createCoachItem(n)?.id)
 			.filter((id): id is string => !!id);
 		const ids = [...new Set([...fresh, ...(items ?? []).filter((id) => !named(byId.get(id)))])].slice(0, s.count);
 		return ids.length ? { ...s, items: ids } : s;
 	});
+	return onlyCards(withCards, PAUSED);
 }
 
 /** Hold back and bring back review cards, among those offered. */
@@ -298,7 +311,8 @@ export function coachFor(date: string): { steps: CoachStep[]; md: string } | nul
 		const md = readCoach(date);
 		if (!md) return null;
 		// The file can be edited or synced by anything, so its steps are checked again, against words still unseen.
-		const open = new Map(['A1', 'A2', 'A4'].flatMap((x) => (['en', 'pt-PT'] as const).flatMap((l) => unseenItems(x, l).map((i) => [i.id, `${x}:${l}`] as [string, string]))));
+		// a paused game's cards count only when the coach wrote them
+		const open = new Map(['A1', 'A2', 'A4', 'A8'].flatMap((x) => (['en', 'pt-PT'] as const).flatMap((l) => unseenItems(x, l).filter((i) => !PAUSED[x] || i.source === 'coach').map((i) => [i.id, `${x}:${l}`] as [string, string]))));
 		return { steps: safeSteps(readSteps(md), PAUSED, open), md: withoutSteps(md) };
 	} catch {
 		return null; // a missing or unreadable review never blocks the session
