@@ -47,7 +47,7 @@ export const asksForPlan = (message: string) =>
 
 /**
  * Whether the owner's own message names a model: its id, or the words of its name after the first, the family, with
- * the version left to the session ("opus" for Claude Opus 5.5, "sol" for gpt-6.2-sol). The session passes a model on;
+ * the version left to the session ("opus" for Claude Opus 5.6, "sol" for gpt-6.2-sol). The session passes a model on;
  * code checks it was asked for, as with the start itself.
  */
 export function namesModel(message: string, m: { id: string; label: string }): boolean {

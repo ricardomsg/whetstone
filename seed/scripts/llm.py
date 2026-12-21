@@ -43,7 +43,7 @@ def _get(name: str, default: str = "") -> str:
 
 PROVIDER = _get("WS_LLM_PROVIDER", "deepseek")
 if PROVIDER == "anthropic":
-    FAST, PRO = "claude-haiku-5-5", "claude-opus-5-5"
+    FAST, PRO = "claude-haiku-5-5", "claude-opus-5-6"
     KEY = _get("WS_ANTHROPIC_API_KEY")
     URL = "https://api.anthropic.com/v1/messages"
     HEADERS = {"x-api-key": KEY, "anthropic-version": "2023-06-01", "Content-Type": "application/json"}

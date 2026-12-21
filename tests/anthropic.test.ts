@@ -7,7 +7,7 @@ vi.mock('../src/lib/server/env', () => ({
 		anthropicWorkspaceId: 'test-workspace',
 		modelFast: 'claude-haiku-5-5',
 		modelJudge: 'claude-haiku-5-5',
-		modelCoach: 'claude-opus-5-5',
+		modelCoach: 'claude-opus-5-6',
 		priceFast: '0.1/0.5',
 		priceJudge: '0.1/0.5',
 		priceCoach: '4/20'
@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 const FULL: any[] = [
-	{ type: 'message_start', message: { model: 'claude-opus-5-5', usage: { input_tokens: 100, output_tokens: 1 } } },
+	{ type: 'message_start', message: { model: 'claude-opus-5-6', usage: { input_tokens: 100, output_tokens: 1 } } },
 	{ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
 	{ type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } },
 	{ type: 'ping' },
@@ -69,7 +69,7 @@ describe('Anthropic request compatibility', () => {
 		expect(body.max_tokens).toBe(6000);
 		expect(body).not.toHaveProperty('temperature');
 
-		env.modelFast = 'claude-opus-5-5'; // never told to stop thinking
+		env.modelFast = 'claude-opus-5-6'; // never told to stop thinking
 		fetchMock = mockReply();
 		await complete({ role: 'fast', messages: [{ role: 'user', content: 'Check a word.' }], maxTokens: 800 });
 		body = JSON.parse(fetchMock.mock.calls[0][1].body);
@@ -94,7 +94,7 @@ describe('Anthropic request compatibility', () => {
 		const fetchMock = mockStream(FULL);
 		const r = await complete({ role: 'coach', messages: [{ role: 'user', content: 'Review a day.' }], think: true, maxTokens: 16000 });
 		const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-		expect(body).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 16000, thinking: { type: 'adaptive' }, output_config: { effort: 'high' } });
+		expect(body).toMatchObject({ model: 'claude-opus-5-6', max_tokens: 16000, thinking: { type: 'adaptive' }, output_config: { effort: 'high' } });
 		expect(body).not.toHaveProperty('temperature');
 		expect(body.stream).toBe(true);
 		expect(r).toMatchObject({ text: '{"a":1}', tokensIn: 100, tokensOut: 20, truncated: false });
