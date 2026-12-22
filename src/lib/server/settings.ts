@@ -3,8 +3,8 @@ import { db, schema } from './db';
 
 /** Every feature that sends something to a model, what it sends, and its default. Shown in Settings. */
 export const LLM_FEATURES = {
-	'a1-synonym': { label: 'A1: judge an answer that is not the target', sends: 'the definition, its sentence (for a card made from your writing, the improved line), the target and your answer', work: false, default: true },
-	'b2-check': { label: 'B2: judge a review answer the letters cannot settle', sends: 'the definition, its sentence (for a card made from your writing, the improved line), the word and your answer', work: false, default: true },
+	'a1-synonym': { label: 'A1: judge an answer that is not the target', sends: 'the definition, its sentence (for a card made from a line of yours, the improved line, work included), the target and your answer', work: true, default: true },
+	'b2-check': { label: 'B2: judge a review answer the letters cannot settle', sends: 'the definition, its sentence (for a card made from a line of yours, the improved line, work included), the word and your answer', work: true, default: true },
 	'a1-sentence': { label: 'A1: check your sentence after a reveal', sends: 'the word and your sentence', work: false, default: true },
 	'a2-validate': { label: 'A2: validate category words and group them', sends: 'the category and your words', work: false, default: true },
 	'a4-synonym-ladder': { label: 'A4: grade the precision pick', sends: 'the sentence and your answer', work: false, default: true },

@@ -24,7 +24,7 @@ import { session, unready } from './agent';
 import { nightBrief } from './brief';
 import { knownNow, lookTool } from './look';
 import { answersOf, countUses, keepFindings, lineOf, newUses, ownItems, ownKind, ownWaiting, wordBank } from './own';
-import { gives, ownFirst, ownRoom, safeFindings } from '$lib/core/own';
+import { gives, inTurn, ownFirst, ownRoom, safeFindings } from '$lib/core/own';
 
 // Tolerant on purpose: one null or missing field must not cost the night. The plan is checked by safeSteps().
 const str = z.preprocess((v) => (typeof v === 'string' ? v : ''), z.string());
@@ -148,7 +148,7 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 			const r = p.data;
 			const misread = provenMisreads(r.misread, kinds.conversations, GAP);
 			// A line that becomes a card is not corrected in the review as well, or the card would ask for what was just read.
-			const found = safeFindings(r.words, { writing, spoken, all: texts });
+			const found = safeFindings(r.words, { writing, spoken, prompts, all: texts });
 			const shown = shownText(r, misread, checkedSteps(r, words, prompts, misread, [...writing, ...spoken]));
 			const told = found.filter((f) => gives(shown, answersOf(f.item), f.kind, f.line));
 			if (told.length && !asked) {
@@ -158,7 +158,7 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 			// Still named after that: a card whose own word is there is left out, and one with only another accepted word there loses that word.
 			const fair = found.filter((f) => !told.includes(f) || !gives(shown, [f.item.target!], f.kind, f.line)).map((f) => (told.includes(f) ? { ...f, item: { ...f.item, prompt: { ...f.item.prompt, accept: answersOf(f.item).filter((w) => !gives(shown, [w], f.kind, f.line)) } } } : f));
 			const kept = keepFindings(fair, day);
-			const steps = build(r, words, texts, prompts, misread, [...writing, ...spoken], kept.ids);
+			const steps = build(r, words, texts, prompts, misread, [...writing, ...spoken], kept.cards);
 			const held = reviews(r.reviews, cards);
 			// a rewrite must not name the answer to a card that is due
 			const due = [...cards, ...bank].filter((c) => c.due);
@@ -177,7 +177,7 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 			const hidden = steps.flatMap((s) => s.tasks ?? []).filter((x) => x.kind === 'prompt').flatMap((x) => x.criteria);
 			const also = [...cards.map((c) => c.word), ...drilled, ...set];
 			written = { steps: steps.length, gives: (text) => givesAway({ also, hidden })(text) };
-			return `The review is written. ${kept.ids.en.length + kept.ids['pt-PT'].length} of the ${Array.isArray(r.words) ? r.words.length : 0} findings in "words" are cards for the coming sessions, and the session is ${steps.map((s) => `${s.exercise} ${s.lang} ×${s.count}`).join(', ')}. Now bring your notes up to date.`;
+			return `The review is written. ${kept.cards.length} of the ${Array.isArray(r.words) ? r.words.length : 0} findings in "words" are cards for the coming sessions, and the session is ${steps.map((s) => `${s.exercise} ${s.lang} ×${s.count}`).join(', ')}. Now bring your notes up to date.`;
 		};
 		const out = await session({
 			run: 'night',
@@ -262,14 +262,14 @@ function checkedSteps(r: z.infer<typeof Review>, words: ItemRow[], prompts: stri
 
 /** Everything of the review and its exercises that the owner reads before or during the session. */
 const shownText = (r: z.infer<typeof Review>, misread: Misread[], steps: CoachStep[]) =>
-	[r.summary, ...r.going_well, ...r.focus.flatMap((x) => Object.values(x)), ...r.pieces.flatMap((p) => [p.why, p.sharper, ...p.errors.map((e) => e.better)]), ...misread.flatMap((m) => [m.missing, m.better]), ...steps.flatMap((s) => [s.reason, ...(s.tasks ?? []).flatMap((t) => [t.title, t.instruction, t.material, ...t.criteria, ...Object.values(t.source ?? {})])])].join('\n');
+	[r.summary, ...r.going_well, ...r.focus.flatMap((x) => Object.values(x)), ...r.pieces.flatMap((p) => [p.why, p.sharper, ...p.errors.map((e) => e.better)]), ...misread.flatMap((m) => [m.said, m.then, m.missing, m.better]), ...steps.flatMap((s) => [s.reason, ...(s.tasks ?? []).flatMap((t) => [t.title, t.instruction, t.material, ...t.criteria, ...Object.values(t.source ?? {})])])].join('\n');
 
 /**
  * The plan as the app will run it: the coach's own items are kept in the item table, and what would give an answer away
- * is left out. With "mine", the cards made from their writing that night, the session opens on their own words: those
+ * is left out. With "mine", the cards made from their lines that night, the session opens on their own words: those
  * first, then what still waits from earlier nights.
  */
-function build(r: z.infer<typeof Review>, words: ItemRow[], texts: string[], prompts: string[], misread: Misread[], written: string[], mine?: Record<'en' | 'pt-PT', string[]>): CoachStep[] {
+function build(r: z.infer<typeof Review>, words: ItemRow[], texts: string[], prompts: string[], misread: Misread[], written: string[], mine?: { id: string; lang: string }[]): CoachStep[] {
 	const raw = Array.isArray(r.plan) ? (r.plan as Record<string, unknown>[]).filter((s) => s && typeof s === 'object') : [];
 	const byId = new Map(words.map((w) => [w.id, w]));
 	const steps = checkedSteps(r, words, prompts, misread, written);
@@ -290,8 +290,8 @@ function build(r: z.infer<typeof Review>, words: ItemRow[], texts: string[], pro
 	});
 	const planned = onlyCards(withCards, PAUSED);
 	if (!mine) return planned;
-	const waiting = (lang: 'en' | 'pt-PT') => [...new Set([...mine[lang], ...ownWaiting(lang).filter((w) => !named(w)).map((w) => w.id)])];
-	return ownFirst(planned, { en: waiting('en'), 'pt-PT': waiting('pt-PT') }, ownRoom(getSettings().sessionMinutes));
+	const older = (['en', 'pt-PT'] as const).map((l) => ownWaiting(l).filter((w) => !named(w) && !mine.some((m) => m.id === w.id)));
+	return ownFirst(planned, [...mine, ...inTurn(older[0], older[1])], ownRoom(getSettings().sessionMinutes));
 }
 
 /** Hold back and bring back review cards, among those offered. */

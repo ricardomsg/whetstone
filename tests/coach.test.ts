@@ -582,7 +582,7 @@ describe('each kind of text by what it is for', () => {
 		expect(sent()).toMatchObject({ writing: [entry], spoken: ['SPOKEN words here'], conversations: [[first.text, second.text]] });
 		expect(agent.calls[0].prompt).not.toMatch(/ALONE|UNPLACED|aaaaaaaa/);
 	});
-	it('never makes a focus, nor a word to learn, of how a prompt is written', async () => {
+	it('never makes a focus of how a prompt is written, only a word to learn', async () => {
 		await go([entry, first, second], {
 			words: [
 				{ lang: 'en', word: 'someday', meaning: 'At a time not yet known.', yours: second.text, better: 'We will ___ sail there.', example: 'We will ___ sail.' },
@@ -602,7 +602,7 @@ describe('each kind of text by what it is for', () => {
 		expect(md()).toContain('AGREEMENT');
 		expect(md()).not.toMatch(/CALQUE|NOSOURCE|MISREAD|NOQUOTE|ELLIPSIS|SHARED|WRONGSOURCE/);
 		expect(md()).toContain('None of 2 had to be explained again');
-		expect(db.select().from(schema.item).all().filter((i) => i.source === 'coach').map((i) => i.target)).toEqual(['depart']);
+		expect(db.select().from(schema.item).all().filter((i) => i.source === 'coach').map((i) => i.target)).toEqual(['depart', 'someday']);
 		expect(md().split('<!--')[0]).not.toMatch(/someday|depart/i);
 	});
 	it('counts a prompt as misread only with his own correction after it, in the same conversation', async () => {

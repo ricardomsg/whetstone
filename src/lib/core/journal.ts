@@ -4,12 +4,12 @@ import { tokens } from './text';
 
 export type Lang = 'en' | 'pt-PT';
 
-const STOP_EN = new Set(
+export const STOP_EN = new Set(
 	'a an the and or but so if then than that this these those there here it its it\'s is are was were be been being am i me my mine myself you your yours we us our they them their he him his she her hers of to in on at by for with from into onto about as not no nor do does did done doing have has had having can could would should will shall may might must just also too very really what which who whom whose when where why how all any some each every more most much many such only own same other again ever even still yet up down out off over under once both few lot lots get got go going gone make made one ones thing things way like now back know dont didnt im ive id ill cant wont isnt doesnt thats whats theres i\'m i\'ve i\'d i\'ll don\'t didn\'t can\'t won\'t isn\'t doesn\'t wasn\'t that\'s what\'s there\'s you\'re they\'re we\'re let\'s'.split(
 		' '
 	)
 );
-const STOP_PT = new Set(
+export const STOP_PT = new Set(
 	'a o as os um uma uns umas e ou mas se que de do da dos das em no na nos nas por pelo pela pelos pelas para com sem sobre entre até ao aos à às é era foi ser estar está estou estava são sou tem tenho tinha ter há eu tu ele ela nós vós eles elas me te se lhe nos vos lhes meu minha meus minhas teu tua seu sua nosso nossa isto isso aquilo este esta esse essa aquele aquela não sim já mais muito muita muitos muitas pouco também só quando onde como porque porquê qual quais quem então assim ainda bem mal coisa coisas vez fazer faz fiz'.split(
 		' '
 	)

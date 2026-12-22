@@ -6,7 +6,7 @@ import { newId, startOfDay } from '$lib/core/ids';
 import { addDays } from '$lib/core/coach';
 import { guessLang } from '$lib/core/journal';
 import { initialItemRating } from '$lib/core/glicko2';
-import { wordsUsed, type Finding, type OwnKind, type OwnLine } from '$lib/core/own';
+import { inTurn, wordsUsed, type Finding, type OwnKind, type OwnLine } from '$lib/core/own';
 import { bandOf, ensureCard, getItem, markSticky, unseenItems, zipfOf, type ItemRow } from '../services';
 import { journalAvailable, readLines, writeLines } from '../journal/store';
 import { getSettings } from '../settings';
@@ -38,8 +38,8 @@ export const ownWaiting = (lang: Lang): ItemRow[] =>
  * that counts is the one in real use. That last part is done by settle(), once the review is written, so that a review
  * that has to be submitted again changes nothing twice.
  */
-export function keepFindings(found: Finding[], day: string): { ids: Record<Lang, string[]>; back: number; settle: () => void } {
-	const ids: Record<Lang, string[]> = { en: [], 'pt-PT': [] };
+export function keepFindings(found: Finding[], day: string): { cards: { id: string; lang: Lang }[]; back: number; settle: () => void } {
+	const cards: { id: string; lang: Lang; prompt: boolean }[] = [];
 	const lines = readLines();
 	const fresh: (typeof schema.item.$inferInsert)[] = [];
 	const back: { id: string; line: OwnLine }[] = [];
@@ -61,7 +61,7 @@ export function keepFindings(found: Finding[], day: string): { ids: Record<Lang,
 		}
 		const id = known?.id ?? newId('own');
 		if (f.line) lines[id] = { ...f.line, day };
-		ids[lang].push(id);
+		cards.push({ id, lang, prompt: f.prompt });
 		if (known) continue;
 		const zipf = zipfOf(target!, lang);
 		const band = bandOf(zipf);
@@ -81,7 +81,9 @@ export function keepFindings(found: Finding[], day: string): { ids: Record<Lang,
 		}
 		writeLines(now);
 	};
-	return { ids, back: back.length, settle };
+	// from writing and speech first, the two languages in turn, then the few from prompts
+	const of = (lang: Lang) => cards.filter((c) => !c.prompt && c.lang === lang);
+	return { cards: [...inTurn(of('en'), of('pt-PT')), ...cards.filter((c) => c.prompt)], back: back.length, settle };
 }
 
 /**

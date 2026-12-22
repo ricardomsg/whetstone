@@ -28,7 +28,7 @@ const LINE = 'The harbour plan was limited entirely on the weather that week';
 const SPEECH = 'so the captain was talking around it and not saying the thing directly';
 const word = { kind: 'word', lang: 'en', word: 'evasive', meaning: 'Avoiding a clear answer.', yours: SPEECH, better: 'The captain was ___ about it.', example: 'His ___ reply settled nothing.', pos: 'adj', syllables: 3 };
 const grammar = { kind: 'grammar', lang: 'en', word: 'by', meaning: 'The small word that names what sets the limit.', yours: LINE, better: 'The harbour plan was limited entirely ___ the weather that week.', example: 'Growth is limited ___ supply.' };
-const from = { writing: [LINE], spoken: [SPEECH], all: [LINE, SPEECH] };
+const from = { writing: [LINE], spoken: [SPEECH], prompts: [] as string[], all: [LINE, SPEECH] };
 
 describe('a finding', () => {
 	it('becomes a card with a neutral text of its own, and their line beside it', () => {
@@ -40,6 +40,17 @@ describe('a finding', () => {
 		expect(safeFinding({ ...grammar, yours: SPEECH }, from)).toBeNull();
 		expect(safeFindings([null, 5, {}, word, word, grammar], from).map((f) => f.item.target)).toEqual(['evasive', 'by']);
 		expect(safeFindings('nonsense', from)).toEqual([]);
+	});
+	it('takes a word from a prompt but no grammar, two at most, and after the rest', () => {
+		const ASK = 'make the lamp thing go down slowly when the evening starts';
+		const asked = { ...from, prompts: [ASK, LINE], writing: [] };
+		const w = (word: string) => ({ ...word_, word, yours: ASK, better: `Make the lamp ___ when the evening starts.`, example: 'The lights ___ at nine.' });
+		const word_ = { ...word, meaning: 'Grow less bright little by little.' };
+		expect(safeFinding(w('dim'), asked)).toMatchObject({ prompt: true, item: { target: 'dim' } });
+		expect(safeFinding(grammar, asked)).toBeNull();
+		expect(safeFinding({ ...grammar, kind: 'word' }, asked)).toBeNull(); // by another name
+		expect(safeFinding({ ...grammar, kind: 'Grammar' }, asked)).toBeNull();
+		expect(safeFindings([w('dim'), w('fade'), w('darken'), word], asked).map((f) => f.item.target)).toEqual(['evasive', 'dim', 'fade']);
 	});
 	it('keeps the line out when it would show the word, and is dropped when nothing is left to show', () => {
 		expect(safeFinding({ ...word, better: 'The captain was ___, evasive even.' }, from)).toMatchObject({ line: null });
@@ -64,12 +75,14 @@ describe('a finding', () => {
 
 it('puts their words first and written exercises last, within the room there is', () => {
 	const s = (exercise: string, o: Partial<CoachStep> = {}): CoachStep => ({ exercise, lang: 'en', count: 1, reason: 'r', ...o });
+	const en = (id: string) => ({ id, lang: 'en' });
+	const pt = (id: string) => ({ id, lang: 'pt-PT' });
 	const plan = [s('E1'), s('A4'), s('A1', { count: 3, items: ['x', 'y', 'z'] })];
-	const out = ownFirst(plan, { en: ['a', 'b'], 'pt-PT': ['p', 'q'] }, 3);
+	const out = ownFirst(plan, [en('a'), en('b'), pt('p'), pt('q')], 3);
 	expect(out.map((x) => [x.exercise, x.lang, x.items])).toEqual([['A1', 'en', ['a', 'b', 'x']], ['A1', 'pt-PT', ['p']], ['A4', 'en', undefined], ['E1', 'en', undefined]]);
-	expect(ownFirst(plan, { en: [], 'pt-PT': [] }, 5)).toEqual(plan);
+	expect(ownFirst(plan, [], 5)).toEqual(plan);
 	// a step planned longer than the cards that wait keeps its length
-	expect(ownFirst([s('A1', { count: 5 })], { en: ['a', 'b'], 'pt-PT': [] }, 6)).toMatchObject([{ count: 5, items: ['a', 'b'] }]);
+	expect(ownFirst([s('A1', { count: 5 })], [en('a'), en('b')], 6)).toMatchObject([{ count: 5, items: ['a', 'b'] }]);
 	expect([5, 15, 60].map(ownRoom)).toEqual([3, 8, 12]);
 });
 
@@ -167,6 +180,14 @@ describe('from the night to the drill and back', () => {
 		expect(own()).toHaveLength(1);
 		expect(db.select().from(schema.card).all()[0]).toMatchObject({ sticky: true });
 		expect(db.select().from(schema.card).all()[0].due).toBeLessThanOrEqual(Date.now());
+	});
+	it('leaves room for the other language however many cards wait', async () => {
+		const old = Array.from({ length: 20 }, (_, i) => ({ id: `own_${i}`, exercise: 'A1', lang: 'en', target: `word${'abcdefghijklmnopqrst'[i]}`, prompt: { definition: 'd', own: 'word' }, rating: 1500, rd: 200, vol: 0.06, source: 'coach', parallelSet: 0, active: true }));
+		db.insert(schema.item).values(old as any).run();
+		const PT = 'O barco ficou parado muito tempo no porto por causa do vento';
+		collected([{ source: 'journal', text: PT }]);
+		await night({ words: [{ ...word, lang: 'pt-PT', word: 'retido', meaning: 'Impedido de sair.', yours: PT, better: 'O barco ficou ___ no porto por causa do vento.', example: 'O comboio ficou ___ na linha.' }] });
+		expect((planToday(15, 'mixed').plan as any[]).filter((p) => p.exercise === 'A1').map((p) => [p.lang, p.count])).toEqual([['en', 7], ['pt-PT', 1]]);
 	});
 	it('keeps a card waiting until it is answered, not only opened', async () => {
 		await night({ words: [word] });
