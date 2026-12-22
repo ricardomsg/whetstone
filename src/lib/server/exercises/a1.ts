@@ -6,12 +6,13 @@ import { check } from '../judge/run';
 import { getSettings } from '../settings';
 import { zipfOf, chooseItem, recentItems, getItem, startAttempt, getAttempt, patchAttempt, finishAttempt, rate, ensureCard, markSticky, countWhere, type ItemRow } from '../services';
 import type { Lang } from '../db/schema';
+import { adoptOwn, lineOf, ownWaiting } from '../coach/own';
 
 // A1 — Definition → Word. The answer never reaches the browser before the reveal,
 // and hints unlock only after the effort window (P2).
 
 export function publicItem(it: ItemRow) {
-	return { id: it.id, definition: it.prompt.definition as string, example: (it.prompt.example as string) || '', pos: it.pos, lang: it.lang, source: it.source };
+	return { id: it.id, definition: it.prompt.definition as string, example: (it.prompt.example as string) || '', pos: it.pos, lang: it.lang, source: it.source, line: lineOf(it) };
 }
 
 export function hintText(it: ItemRow, level: number): string {
@@ -56,7 +57,8 @@ export const safeReason = (reason: string, it: ItemRow) =>
 export const HINT_LABELS = ['Syllables and stress', 'First sound', 'Sounds like', 'Last sound', 'Reveal'];
 
 export function start(lang: Lang, ctx: { dailySessionId?: string | null; benchmarkRunId?: string | null; parallelSet?: number; itemId?: string } = {}) {
-	const it = ctx.itemId ? getItem(ctx.itemId) : chooseItem('A1', lang, 'WR', { parallelSet: ctx.parallelSet, preferSources: ['tot_log', 'inbox'] });
+	// a word their own writing was missing comes before any other card, in a free round too
+	const it = ctx.itemId ? getItem(ctx.itemId) : (!ctx.parallelSet && !ctx.benchmarkRunId && ownWaiting(lang)[0]) || chooseItem('A1', lang, 'WR', { parallelSet: ctx.parallelSet, preferSources: ['tot_log', 'inbox'] });
 	if (!it) error(404, `No A1 items for ${lang}. Run the seed.`);
 	const a = startAttempt({ exercise: 'A1', lang, itemId: it.id, dailySessionId: ctx.dailySessionId, benchmarkRunId: ctx.benchmarkRunId, input: { answers: [], states: [] } });
 	return { attemptId: a.id, item: publicItem(it), effortWindowMs: getSettings().effortWindowSec * 1000, startedAt: a.startedAt };
@@ -119,12 +121,13 @@ export async function answer(attemptId: string, text: string) {
 		verdict = 'near_miss';
 		note = `Right word, different form: "${it.target}".`;
 	} else {
+		const line = lineOf(it);
 		const r = await check(
 			'a1-synonym',
 			z.object({ verdict: z.enum(['spelling', 'form', 'equal', 'close', 'wrong']), reason: z.string() }),
 			wordCheckPrompt(it.lang),
-			{ definition: it.prompt.definition, example: it.prompt.example, target: it.target, answer: text },
-			{ attemptId }
+			{ definition: it.prompt.definition, example: line?.gapped ?? it.prompt.example, target: it.target, answer: text },
+			{ attemptId, keepRaw: !line } // a reply about a line of theirs may quote it
 		);
 		// No verdict is not a wrong answer: the model is off or unreachable, so nothing is held against the learner.
 		verdict = !r ? 'unchecked' : r.verdict === 'equal' ? 'synonym' : r.verdict === 'spelling' ? 'correct' : r.verdict === 'form' ? 'near_miss' : r.verdict;
@@ -168,9 +171,10 @@ export function hint(attemptId: string, giveUp = false) {
 	return { level, label: HINT_LABELS[level - 1], text: hintText(it, level), reveal: false };
 }
 
-export async function sentence(attemptId: string, text: string) {
+export async function sentence(attemptId: string, text: string, skip = false) {
 	const { it, input } = load(attemptId);
 	if (!input.awaitingSentence) error(409, 'no sentence needed');
+	if (skip) return { ok: true, feedback: '', result: finalize(attemptId, { ...input, awaitingSentence: false, sentenceSkipped: true } as any) };
 	const word = input.synonym ?? it.target!;
 	if (!sentenceUsesWord(text, word) && !sentenceUsesWord(text, it.target!)) return { ok: false, feedback: `Use "${it.target}" in the sentence.` };
 	if (text.trim().split(/\s+/).length < 4) return { ok: false, feedback: 'Write a full sentence of your own (at least four words).' };
@@ -211,7 +215,7 @@ function finalize(attemptId: string, input: any) {
 	};
 	finishAttempt(attemptId, { state, input, metrics, scores: { WR: score } });
 	const rating = a.benchmarkRunId ? null : rate('WR', a.lang, it.id, score / 100, attemptId);
-	let card = null;
+	let card = a.benchmarkRunId ? null : (adoptOwn(it) ?? null);
 	if (!a.benchmarkRunId && (tot || a.hintsUsed > 0 || revealed)) {
 		card = ensureCard(it.id, [tot ? 'tot_item' : 'a1_hinted']);
 		const priorTots = countWhere('attempt', "item_id = ? AND json_extract(metrics, '$.tot') = 1", it.id);

@@ -27,6 +27,7 @@ import {
 	markSticky
 } from '../services';
 import type { Lang } from '../db/schema';
+import { lineOf } from '../coach/own';
 import type { Grade } from 'ts-fsrs';
 
 // ---------------- shared enrichment ----------------
@@ -180,13 +181,17 @@ export function nextReview(lang?: string, ctx: { dailySessionId?: string | null 
 	if (done >= s.reviewCap) return { capped: true, done, cap: s.reviewCap };
 	const [c] = dueCards(1, lang);
 	if (!c) return { empty: true, done, cap: s.reviewCap };
-	const useGap = !!c.item.prompt.example && Math.random() < 0.5;
-	const a = startAttempt({ exercise: 'B2', lang: c.item.lang, itemId: c.item.id, dailySessionId: ctx.dailySessionId, input: { cardId: c.id, mode: useGap ? 'gap' : 'definition', answers: [] } });
+	// A card from their own line comes back in that line or, as often, in a new sentence, so the word is learnt and not the line.
+	const own = lineOf(c.item);
+	const line = own && (!c.item.prompt.example || Math.random() < 0.5) ? own : null;
+	const useGap = !!line || (!!c.item.prompt.example && (!!own || Math.random() < 0.5));
+	const a = startAttempt({ exercise: 'B2', lang: c.item.lang, itemId: c.item.id, dailySessionId: ctx.dailySessionId, input: { cardId: c.id, mode: useGap ? 'gap' : 'definition', ...(line ? { line: true } : {}), answers: [] } });
 	return {
 		attemptId: a.id,
 		cardId: c.id,
 		mode: useGap ? 'gap' : 'definition',
-		prompt: useGap ? c.item.prompt.example : c.item.prompt.definition,
+		prompt: line ? line.gapped : useGap ? c.item.prompt.example : c.item.prompt.definition,
+		yours: line?.yours ?? null,
 		definition: c.item.prompt.definition,
 		pos: c.item.pos,
 		lang: c.item.lang,
@@ -222,7 +227,8 @@ export async function reviewAnswer(attemptId: string, text: string | null) {
 	let m: string = !text || a8Miss ? 'none' : it.exercise === 'A8' ? matchTranslation(text, it.target!, it.prompt.accept ?? []) : matchAnswer(text, it.target!, it.prompt.accept ?? [], isWord);
 	let note = '';
 	if (m === 'none' && text && it.exercise !== 'A8') {
-		const r = await check('b2-check', z.object({ verdict: z.enum(['spelling', 'form', 'equal', 'close', 'wrong']), reason: z.string() }), wordCheckPrompt(it.lang), { definition: it.prompt.definition, example: it.prompt.example, target: it.target, answer: text }, { attemptId });
+		const line = a.input?.line ? lineOf(it) : null;
+		const r = await check('b2-check', z.object({ verdict: z.enum(['spelling', 'form', 'equal', 'close', 'wrong']), reason: z.string() }), wordCheckPrompt(it.lang), { definition: it.prompt.definition, example: line?.gapped ?? it.prompt.example, target: it.target, answer: text }, { attemptId, keepRaw: !line });
 		// a hint, a reveal or another answer may have come in while the judge was reading
 		const now = getAttempt(attemptId)!;
 		if (now.finishedAt || now.input?.computedGrade) error(409, 'already answered');

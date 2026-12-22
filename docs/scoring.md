@@ -57,7 +57,8 @@ The rule: an item you have seen does not come back until you have been through t
 2. **Then the oldest.** Once every item has been shown, the next one comes from the quarter seen longest ago (at least five items), never inside the cooldown unless nothing else is left.
 3. **Among the allowed items,** the one closest to 75% expected success is chosen, sampling among the five closest.
 4. **Chosen languages.** A round with chosen languages draws from the definition language's cards that have a match. A card counts as shown when its definition was shown, whatever the answer language.
-5. **Personal items** from the tip-of-the-tongue log and the word inbox get a 30% preference when they are eligible. In A8, the words you saved as missing in Portuguese get the same preference.
+5. **Your own words first.** A Definition → word card made from a line of yours (`prompt.own` on the item) comes before every other card until you have answered it, in a free round and at the head of a coached session, newest first. Opening it without answering does not use it up. A coached session takes at most half its minutes of them, at one minute each and never more than 12 (`ownRoom()` in `src/lib/core/own.ts`). Once answered, the card goes to Review from the next day on, whatever the result, and due cards from your writing are served before other due cards.
+6. **Personal items** from the tip-of-the-tongue log and the word inbox get a 30% preference when they are eligible. In A8, the words you saved as missing in Portuguese get the same preference.
 
 | Drill | Cooldown after the roster is used up |
 |---|---|
@@ -65,5 +66,7 @@ The rule: an item you have seen does not come back until you have been through t
 | A2 fluency sprint | 7 days |
 | A4 synonym ladder | 14 days |
 | A8 translate it | 14 days |
+
+**Real use.** Each night, a word at stage learning or active that stands in the text you wrote or said that day counts as one use, at most one a day per word: the word itself or a plain inflection (`namesWord()`), in a text of the word's own language (`guessLang()`), and not when the coach says it was misused. Uses in the drill and in real text add up, and a word is active after the uses and days set in Settings (3 on 3). A word already in review, wherever it came from, that your writing was missing on a later day comes due at once and is marked sticky, whatever its schedule said. Reading the same day again changes nothing.
 
 Review cards (B2) are not rotated: FSRS schedules them, and bringing a word back is the point. Benchmark items come from reserved sets that practice never uses.

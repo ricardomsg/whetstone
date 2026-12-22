@@ -18,7 +18,7 @@ export const POST = async ({ request }) => {
 		case 'hint':
 			return json(A8.hint(b.attemptId, !!b.giveUp));
 		case 'sentence':
-			return json(await A8.sentence(b.attemptId, String(b.text ?? '')));
+			return json(await A8.sentence(b.attemptId, String(b.text ?? ''), b.skip === true));
 		case 'capture':
 			return json({ itemId: await A8.captureMiss({ cue: String(b.cue ?? ''), context: b.context ? String(b.context) : undefined, lang: b.lang === 'en' ? 'en' : 'pt-PT' }), paused: PAUSED.A8 ?? null });
 	}

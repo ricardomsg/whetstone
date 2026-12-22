@@ -239,6 +239,28 @@ export function appendWork(date: string, md: string) {
 	renameSync(writeAtomic(p, (existsSync(p) ? readFileSync(p, 'utf8').trimEnd() + '\n\n' : `# Coach exercises, ${date}\n\n`) + md.trimEnd() + '\n'), p);
 }
 
+/**
+ * The lines of the owner's that word cards were made from, by card id. A hidden file: it holds answers still to come,
+ * so neither a note app shows it nor may a coach session open it.
+ */
+const LINES = `${COACH}/.lines.json`;
+
+export function readLines(): Record<string, { yours: string; gapped: string; day?: string }> {
+	const p = abs(LINES);
+	try {
+		const d = existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : {};
+		return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+	} catch {
+		return {}; // a damaged file costs the lines, never the cards
+	}
+}
+
+export function writeLines(lines: ReturnType<typeof readLines>) {
+	const p = abs(LINES);
+	mkdirSync(dirname(p), { recursive: true });
+	renameSync(writeAtomic(p, JSON.stringify(lines, null, '\t') + '\n'), p);
+}
+
 // ---------- reports ----------
 
 export interface ReportMeta {

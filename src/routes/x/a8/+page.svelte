@@ -109,11 +109,11 @@
 		if (!needSentence) input?.focus();
 	}
 
-	async function submitSentence() {
-		if (!sentence.trim() || busy) return;
+	async function submitSentence(skip = false) {
+		if ((!skip && !sentence.trim()) || busy) return;
 		busy = true;
 		try {
-			const r = await post('/api/a8', { action: 'sentence', attemptId: cur.attemptId, text: sentence });
+			const r = await post('/api/a8', { action: 'sentence', attemptId: cur.attemptId, text: skip ? '' : sentence, skip });
 			if (r.ok) {
 				result = r.result;
 				finished += 1;
@@ -206,6 +206,7 @@
 					<input bind:this={sInput} aria-label="Your sentence" bind:value={sentence} placeholder={pt ? 'A tua frase…' : 'Your sentence…'} autocomplete="off" enterkeyhint="send" lang={lang} />
 					<button class="primary" type="submit" disabled={busy || !sentence.trim()}>{busy ? 'Checking…' : 'Submit'}</button>
 				</form>
+				<button class="ghost sm" onclick={() => submitSentence(true)} disabled={busy}>Skip the sentence</button>
 				{#if msg}<p class="flash {msg.kind === 'bad' ? 'bad' : ''}">{msg.text}</p>{/if}
 			</div>
 		{/if}

@@ -584,7 +584,10 @@ describe('each kind of text by what it is for', () => {
 	});
 	it('never makes a focus, nor a word to learn, of how a prompt is written', async () => {
 		await go([entry, first, second], {
-			words: [{ word: 'SOMEDAY', meaning: 'm', instead_of: 'futurely', example: '' }, { word: 'DEPART', meaning: 'm', instead_of: 'leave', example: '' }],
+			words: [
+				{ lang: 'en', word: 'someday', meaning: 'At a time not yet known.', yours: second.text, better: 'We will ___ sail there.', example: 'We will ___ sail.' },
+				{ lang: 'en', word: 'depart', meaning: 'Set off on a journey.', yours: entry.text, better: 'The ferry of hope ___ at noon.', example: 'Trains ___ hourly.' }
+			],
 			focus: [
 				{ title: 'CALQUE', from: 'journal', why: 'w', quote: 'explain me the harbour plan', better: 'b' },
 				{ title: 'NOSOURCE', why: 'w' },
@@ -599,8 +602,8 @@ describe('each kind of text by what it is for', () => {
 		expect(md()).toContain('AGREEMENT');
 		expect(md()).not.toMatch(/CALQUE|NOSOURCE|MISREAD|NOQUOTE|ELLIPSIS|SHARED|WRONGSOURCE/);
 		expect(md()).toContain('None of 2 had to be explained again');
-		expect(md()).not.toContain('SOMEDAY');
-		expect(md()).toContain('DEPART');
+		expect(db.select().from(schema.item).all().filter((i) => i.source === 'coach').map((i) => i.target)).toEqual(['depart']);
+		expect(md().split('<!--')[0]).not.toMatch(/someday|depart/i);
 	});
 	it('counts a prompt as misread only with his own correction after it, in the same conversation', async () => {
 		const said = 'explain me the harbour plan';

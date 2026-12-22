@@ -129,11 +129,11 @@
 		if (!needSentence) input?.focus();
 	}
 
-	async function submitSentence() {
-		if (!sentence.trim() || busy) return;
+	async function submitSentence(skip = false) {
+		if ((!skip && !sentence.trim()) || busy) return;
 		busy = true;
 		try {
-			const r = await post('/api/a1', { action: 'sentence', attemptId: cur.attemptId, text: sentence });
+			const r = await post('/api/a1', { action: 'sentence', attemptId: cur.attemptId, text: skip ? '' : sentence, skip });
 			if (r.ok) {
 				result = r.result;
 				finished += 1;
@@ -178,9 +178,12 @@
 			</div>
 			{#each earlier as e}<p class="small muted earlier">{NAMES[e.lang]}: <b>{e.word}</b></p>{/each}
 		{/if}
-		<div class="row small">{#if cur.item.pos}<span class="tag">{cur.item.pos}</span>{/if}{#if cur.item.source !== 'seed'}<span class="tag warn">from your {({ tot_log: 'tip-of-the-tongue log', coach: 'coach' } as Record<string, string>)[cur.item.source] ?? 'inbox'}</span>{/if}</div>
+		<div class="row small">{#if cur.item.pos}<span class="tag">{cur.item.pos}</span>{/if}{#if cur.item.line}<span class="tag warn">from your writing</span>{:else if cur.item.source !== 'seed'}<span class="tag warn">from your {({ tot_log: 'tip-of-the-tongue log', coach: 'coach' } as Record<string, string>)[cur.item.source] ?? 'inbox'}</span>{/if}</div>
 		<p class="definition">{cur.item.definition}</p>
-		{#if cur.item.example}<p class="quote">“{cur.item.example}”</p>{/if}
+		{#if cur.item.line}
+			<p class="small muted yours">You wrote: “{cur.item.line.yours}”</p>
+			<p class="quote">“{cur.item.line.gapped}”</p>
+		{:else if cur.item.example}<p class="quote">“{cur.item.example}”</p>{/if}
 
 		{#if !needSentence}
 			<form onsubmit={(e) => (e.preventDefault(), submit())} class="answer">
@@ -224,6 +227,7 @@
 					<input bind:this={sInput} aria-label="Your sentence" bind:value={sentence} placeholder="Your sentence…" autocomplete="off" enterkeyhint="send" />
 					<button class="primary" type="submit" disabled={busy || !sentence.trim()}>{busy ? 'Checking…' : 'Submit'}</button>
 				</form>
+				<button class="ghost sm" onclick={() => submitSentence(true)} disabled={busy}>Skip the sentence</button>
 				{#if msg}<p class="flash {msg.kind === 'bad' ? 'bad' : ''}">{msg.text}</p>{/if}
 			</div>
 		{/if}
@@ -256,5 +260,6 @@
 <style>
 	.cross { margin-bottom: 6px; }
 	.earlier { margin: 2px 0 6px; }
+	.yours { margin: 10px 0 4px; }
 	.result { margin-bottom: 14px; }
 </style>

@@ -36,7 +36,10 @@
 	<div class="eyebrow">What you were given</div>
 	{#if r.exercise === 'A1' || r.exercise === 'B2'}
 		<p class="definition">{p.definition}</p>
-		{#if p.example}<p class="quote">“{p.example}”</p>{/if}
+		{#if data.line}
+			<p class="small muted">You wrote: “{data.line.yours}”</p>
+			<p class="quote">“{data.line.gapped}”</p>
+		{:else if p.example}<p class="quote">“{p.example}”</p>{/if}
 	{:else if r.exercise === 'A8'}
 		<p class="definition">{p.cue}</p>
 		{#if p.context}<p class="quote">“{p.context}”</p>{/if}

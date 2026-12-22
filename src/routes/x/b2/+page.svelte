@@ -73,7 +73,7 @@
 
 <svelte:window onkeydown={onkey} />
 <DrillHeader code="B2" lang={cur?.lang ?? ''} />
-<p class="muted small">Follow-up practice for words saved from Definition → word, your <a href="/words">inbox</a> and your <a href="/tot">tip-of-the-tongue log</a>. Recall each word when its card is due.</p>
+<p class="muted small">Follow-up practice for words from your own writing, Definition → word, your <a href="/words">inbox</a> and your <a href="/tot">tip-of-the-tongue log</a>. Recall each word when its card is due.</p>
 {#if err}<p class="flash bad">{err}</p>{/if}
 
 {#if cur?.capped}
@@ -84,8 +84,9 @@
 	<a class="btn" href={ds ? '/today' : '/'}>Done</a>
 {:else if cur}
 	<div class="panel prompt">
-		<div class="row small muted progress"><span class="num">{cur.done} of {cur.cap} today</span>{#if cur.sticky}<span class="tag bad">sticky word</span>{/if}{#if cur.tags.includes('tot_item')}<span class="tag warn">was on the tip of your tongue</span>{/if}</div>
+		<div class="row small muted progress"><span class="num">{cur.done} of {cur.cap} today</span>{#if cur.sticky}<span class="tag bad">sticky word</span>{/if}{#if cur.tags.includes('own')}<span class="tag warn">from your writing</span>{/if}{#if cur.tags.includes('tot_item')}<span class="tag warn">was on the tip of your tongue</span>{/if}</div>
 		<div class="eyebrow">{cur.mode === 'gap' ? 'Fill the gap' : 'Produce the word'}{cur.pos ? ` · ${cur.pos}` : ''}</div>
+		{#if cur.yours}<p class="muted small">You wrote: “{cur.yours}”</p>{/if}
 		<p class="definition">{cur.prompt}</p>
 		{#if cur.mode === 'gap'}<p class="muted small">{cur.definition}</p>{/if}
 		{#if !res}

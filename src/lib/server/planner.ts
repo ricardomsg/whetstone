@@ -3,11 +3,11 @@ import { db, schema, sqlite } from './db';
 import { newId } from '$lib/core/ids';
 import { localDate } from '$lib/server/dates';
 import { getSettings } from './settings';
-import { dueCount, reviewsToday, countWhere, unseenItems, type Dim, DIMS } from './services';
+import { dueCount, reviewsToday, countWhere, getItem, unseenItems, type Dim, DIMS } from './services';
 import { PAUSED } from '$lib/content/paused';
 import { coachFor } from './coach';
 import { tasksLeft } from './exercises/e1';
-import type { CoachTask } from '$lib/core/coach';
+import type { CoachStep, CoachTask } from '$lib/core/coach';
 import type { Lang } from './db/schema';
 
 // ---------------- F1 check-in ----------------
@@ -160,12 +160,14 @@ export function planToday(minutes?: number, lang?: string) {
 		plan.push({ exercise: c.exercise, lang: c.lang, count: n, reason: 'Chosen by your coach.', href: q(c.exercise, c.lang), coach: true, ...(c.items ? { items: c.items.slice(0, n) } : {}) });
 		budget -= n * (MINUTES[c.exercise] ?? 2);
 	}
-	// The coach designs the whole session: the rules below build it only when there is no review for the day.
-	const coachFilled = plan.some((p) => p.coach);
+	// The coach designs the whole session: the rules below build it only when there is no review for the day, or one that
+	// planned nothing itself. Cards from the owner's own writing are put in by the app, so they alone are no plan.
+	const ownOnly = (c: CoachStep) => c.exercise === 'A1' && !!c.items?.length && c.count === c.items.length && c.items.every((id) => !!getItem(id)?.prompt.own);
+	const coachFilled = plan.some((p) => p.coach) && !coached.every(ownOnly);
 	// 2. drills targeting the top weaknesses
 	const weak = weaknesses().filter((w) => ['A1', 'A2', 'A4', 'A8', 'B3'].includes(w.exercise) && !PAUSED[w.exercise]);
 	for (const w of coachFilled ? [] : weak.slice(0, mins >= 15 ? 2 : 1)) {
-		if (plan.some((p) => p.exercise === w.exercise && p.lang === w.lang)) continue;
+		if (budget <= 0 || plan.some((p) => p.exercise === w.exercise && p.lang === w.lang)) continue;
 		const n = w.exercise === 'A1' || w.exercise === 'A8' ? 5 : w.exercise === 'A2' ? 2 : 1;
 		const trend =
 			w.priorRate != null && w.recentRate > w.priorRate + 0.05

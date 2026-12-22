@@ -149,9 +149,10 @@ export function hint(attemptId: string, giveUp = false) {
 	return { level, label: HINT_LABELS_A8(it.lang)[level - 1], text: hintText(it, level), reveal: false };
 }
 
-export async function sentence(attemptId: string, text: string) {
+export async function sentence(attemptId: string, text: string, skip = false) {
 	const { it, input } = load(attemptId);
 	if (!input.awaitingSentence) error(409, 'no sentence needed');
+	if (skip) return { ok: true, feedback: '', result: finalize(attemptId, { ...input, awaitingSentence: false, sentenceSkipped: true } as any) };
 	const word = input.synonym ?? it.target!;
 	if (!sentenceUsesWord(text, word) && !sentenceUsesWord(text, it.target!)) return { ok: false, feedback: `Use "${it.target}" in the sentence.` };
 	if (text.trim().split(/\s+/).length < 4) return { ok: false, feedback: 'Write a full sentence of your own (at least four words).' };

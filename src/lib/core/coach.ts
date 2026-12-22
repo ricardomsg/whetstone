@@ -135,7 +135,7 @@ export interface NewItem {
 const str = (x: unknown, n: number) => oneLine(typeof x === 'string' ? x : '').slice(0, n).trim();
 const GAP = '___';
 // oneLine() would take the blank for markup, so it is carried through as one character
-const gapped = (x: unknown, n: number) => (typeof x === 'string' ? oneLine(x.replace(/_{2,}/g, '\u2423')).slice(0, n).replace(/\u2423/g, GAP) : '');
+export const gapped = (x: unknown, n: number) => (typeof x === 'string' ? oneLine(x.replace(/_{2,}/g, '\u2423')).slice(0, n).replace(/\u2423/g, GAP) : '');
 
 export function safeNew(ex: string, lang: unknown, raw: unknown, texts: string[], uses: (text: string, word: string) => boolean): NewItem | null {
 	if (lang !== 'en' && lang !== 'pt-PT') return null;
@@ -219,7 +219,7 @@ export function oneLine(s: string): string {
 		.replace(/^[#\-+=~\d.)!]+\s+/, '');
 }
 
-const squash = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const squash = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** The line under an exercise's heading in the exercises file that says which attempt it records. */
 export const workMark = (attemptId: string) => `<!-- attempt ${attemptId} -->`;

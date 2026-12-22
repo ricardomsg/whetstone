@@ -23,6 +23,8 @@ import { coachNotes, givesAway } from './notes';
 import { session, unready } from './agent';
 import { nightBrief } from './brief';
 import { knownNow, lookTool } from './look';
+import { answersOf, countUses, keepFindings, lineOf, newUses, ownItems, ownKind, ownWaiting, wordBank } from './own';
+import { gives, ownFirst, ownRoom, safeFindings } from '$lib/core/own';
 
 // Tolerant on purpose: one null or missing field must not cost the night. The plan is checked by safeSteps().
 const str = z.preprocess((v) => (typeof v === 'string' ? v : ''), z.string());
@@ -35,14 +37,15 @@ const Review = z.object({
 	focus: objs(z.object({ title: str, from: str, why: str, quote: str, better: str })),
 	pieces: objs(z.object({ source: str, opening: str, grammar: z.unknown().optional(), memetic: z.unknown().optional(), errors: objs(z.object({ yours: str, better: str })), why: str, sharper: str })),
 	misread: z.unknown().optional(),
-	words: objs(z.object({ word: str, meaning: str, instead_of: str, example: str })),
+	words: z.unknown().optional(), // checked by safeFindings()
+	misused: list(str),
 	plan: z.unknown().optional(),
 	reviews: z.unknown().optional()
 });
 
 // What the session is shown of the review's shape. Loose on purpose: the tolerant schema above decides what is taken.
 const any = z.array(z.any()).optional();
-const SHAPE = { summary: z.string(), going_well: z.array(z.string()).optional(), pieces: any, misread: any, focus: any, words: any, plan: any, reviews: z.any().optional() };
+const SHAPE = { summary: z.string(), going_well: z.array(z.string()).optional(), pieces: any, misread: any, focus: any, words: any, misused: z.array(z.string()).optional(), plan: any, reviews: z.any().optional() };
 
 /** Results only, no answer text: how each exercise went that day, which general words were missed, and how the skills stand. */
 function training(day: string) {
@@ -61,11 +64,11 @@ function training(day: string) {
 		const v = Object.values(JSON.parse(r.scores ?? '{}') ?? {})[0];
 		if (typeof v === 'number') g.scores.push(v);
 	}
-	// Word by word, for general vocabulary only: a word the owner captured is not sent.
+	// Word by word, for general vocabulary only: how a word the owner captured went is not sent here, only that it is being learnt (wordBank).
 	const words = sqlite
 		.prepare(
 			`SELECT a.exercise, a.lang, i.target word, a.state, a.hints_used hints FROM attempt a JOIN item i ON i.id = a.item_id
-			 WHERE a.finished_at >= ? AND a.finished_at < ? AND a.benchmark_run_id IS NULL AND a.exercise IN ('A1', 'A4', 'B2') AND i.source IN ('seed', 'coach') AND i.id NOT IN (SELECT item_id FROM tot_log WHERE item_id IS NOT NULL UNION SELECT item_id FROM vocab_entry WHERE item_id IS NOT NULL) ORDER BY a.finished_at LIMIT 120`
+			 WHERE a.finished_at >= ? AND a.finished_at < ? AND a.benchmark_run_id IS NULL AND a.exercise IN ('A1', 'A4', 'B2') AND i.source IN ('seed', 'coach') AND coalesce(json_extract(i.prompt, '$.own'), '') != 'grammar' AND i.id NOT IN (SELECT item_id FROM tot_log WHERE item_id IS NOT NULL UNION SELECT item_id FROM vocab_entry WHERE item_id IS NOT NULL) ORDER BY a.finished_at LIMIT 120`
 		)
 		.all(from, to);
 	return {
@@ -83,14 +86,15 @@ export function candidates(): ItemRow[] {
 			const j = Math.floor(Math.random() * (i + 1));
 			[all[i], all[j]] = [all[j], all[i]];
 		}
-		return all.slice(0, n);
+		// what waits of their own words is always offered, ahead of the sample
+		return [...all.filter((w) => ownKind(w)), ...all.filter((w) => !ownKind(w))].slice(0, n);
 	};
 	return [...pick('A1', 'en', 160), ...pick('A1', 'pt-PT', 80), ...(['en', 'pt-PT'] as const).flatMap((l) => [...pick('A4', l, 30), ...pick('A2', l, 20), ...pick('A8', l, 30)])];
 }
 
 /** The cards offered to a session, as it is shown them. */
 export const offer = (words: ItemRow[]) => ({
-	candidateWords: words.filter((w) => w.exercise === 'A1').map((w) => ({ id: w.id, lang: w.lang, word: w.target })),
+	candidateWords: words.filter((w) => w.exercise === 'A1').map((w) => ({ id: w.id, lang: w.lang, word: w.target, ...(ownKind(w) ? { fromTheirWriting: true } : {}) })),
 	candidateCards: Object.fromEntries(['A4', 'A2', 'A8'].map((ex) => [ex, words.filter((w) => w.exercise === ex).map(shownCard)]))
 });
 
@@ -131,6 +135,11 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 		const texts = [...own.items.map((i) => i.text), readWork(day), ...previous.map((p) => p.focus)];
 		const prompts = kinds.conversations.flat().filter((m) => m !== GAP);
 		const drilled = (t.words as { exercise: string; word: string }[]).filter((w) => w.exercise !== 'A4').map((w) => w.word);
+		// everything they wrote or said counts as use of a word they practised, a prompt too: this reads which word, not how well
+		const bank = wordBank(own.items.map((i) => i.text), fiveOClock(addDays(forDate, 1), env.timezone));
+		const spoken = kinds.spoken;
+		const writing = kinds.writing.map((i) => i.text);
+		let asked = false;
 		let written: { steps: number; gives: (text: string) => boolean } | null = null;
 		const submit = (raw: Record<string, unknown>): string => {
 			if (written) return 'The review is already written. Go on to your notes.';
@@ -138,23 +147,37 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 			if (!p.success) return `Not taken: ${p.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ').slice(0, 400)}. Correct it and submit the whole review again.`;
 			const r = p.data;
 			const misread = provenMisreads(r.misread, kinds.conversations, GAP);
-			const steps = build(r, words, texts, prompts, misread, [...kinds.writing.map((i) => i.text), ...kinds.spoken]);
+			// A line that becomes a card is not corrected in the review as well, or the card would ask for what was just read.
+			const found = safeFindings(r.words, { writing, spoken, all: texts });
+			const shown = shownText(r, misread, checkedSteps(r, words, prompts, misread, [...writing, ...spoken]));
+			const told = found.filter((f) => gives(shown, answersOf(f.item), f.kind, f.line));
+			if (told.length && !asked) {
+				asked = true;
+				return `Not taken yet: the review or an exercise names the answer, or a word in "accept", of these cards in "words": ${told.map((f) => f.item.target).join(', ')}. Take it out of the rest of the review, or the card out of "words", and submit the whole review again.`;
+			}
+			// Still named after that: a card whose own word is there is left out, and one with only another accepted word there loses that word.
+			const fair = found.filter((f) => !told.includes(f) || !gives(shown, [f.item.target!], f.kind, f.line)).map((f) => (told.includes(f) ? { ...f, item: { ...f.item, prompt: { ...f.item.prompt, accept: answersOf(f.item).filter((w) => !gives(shown, [w], f.kind, f.line)) } } } : f));
+			const kept = keepFindings(fair, day);
+			const steps = build(r, words, texts, prompts, misread, [...writing, ...spoken], kept.ids);
 			const held = reviews(r.reviews, cards);
-			// a word it recommends must not be the answer to a card that is due
-			const due = cards.filter((c) => c.due);
+			// a rewrite must not name the answer to a card that is due
+			const due = [...cards, ...bank].filter((c) => c.due);
 			const answers = (s: string) => due.some((c) => sentenceUsesWord(s, c.word));
-			const words_ = r.words.filter((w) => !answers(`${w.word} ${w.meaning} ${w.example}`));
 			const pieces = r.pieces.map((p) => (answers(p.sharper) ? { ...p, sharper: '' } : p));
-			writeCoach(forDate, render(forDate, day, { ...r, words: words_, pieces }, steps, own, held, kinds, misread));
+			const used = newUses(bank, r.misused, day);
+			writeCoach(forDate, render(forDate, day, { ...r, pieces }, steps, own, held, kinds, misread, { used: used.length, back: kept.back }));
+			// what the review says happened, happens only once it is written
+			countUses(used, day);
+			kept.settle();
 			// The notes come after the review, so a night whose review could not be written leaves them as they were. A note
 			// may not name a word the plan, a card or the day's drills hold, nor say what a prompt exercise it just wrote
 			// will be judged on.
 			const planned = steps.filter((s) => s.exercise !== 'A4').flatMap((s) => s.items ?? []);
-			const set = planned.length ? (sqlite.prepare(`SELECT target w FROM item WHERE id IN (${planned.map(() => '?').join(',')})`).all(...planned) as { w: string | null }[]).map((x) => x.w ?? '') : [];
+			const set = planned.length ? (sqlite.prepare(`SELECT target w FROM item WHERE coalesce(json_extract(prompt, '$.own'), '') != 'grammar' AND id IN (${planned.map(() => '?').join(',')})`).all(...planned) as { w: string | null }[]).map((x) => x.w ?? '') : [];
 			const hidden = steps.flatMap((s) => s.tasks ?? []).filter((x) => x.kind === 'prompt').flatMap((x) => x.criteria);
 			const also = [...cards.map((c) => c.word), ...drilled, ...set];
 			written = { steps: steps.length, gives: (text) => givesAway({ also, hidden })(text) };
-			return `The review is written, with ${steps.length} of the ${Array.isArray(r.plan) ? r.plan.length : 0} steps you planned taken. Now bring your notes up to date.`;
+			return `The review is written. ${kept.ids.en.length + kept.ids['pt-PT'].length} of the ${Array.isArray(r.words) ? r.words.length : 0} findings in "words" are cards for the coming sessions, and the session is ${steps.map((s) => `${s.exercise} ${s.lang} ×${s.count}`).join(', ')}. Now bring your notes up to date.`;
 		};
 		const out = await session({
 			run: 'night',
@@ -175,6 +198,8 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 				session: { minutes: getSettings().sessionMinutes, minutesEach: { A1: 1, A2: 1.5, A4: 3, A8: 1, B2: 0.5, B3: 2, E1: 'as you set it' } },
 				...kinds,
 				cards,
+				// the words they are learning, and which of them stand in this day's texts
+				wordBank: bank.slice(0, 120).map(({ id: _id, ...b }) => b),
 				...offer(words)
 			}),
 			tools: [{ name: 'submit_review', about: 'Submit the review of the day and the plan of the next session. The app checks it and writes the review file. Once, unless it is refused.', shape: SHAPE, run: submit }, lookTool(knownNow())],
@@ -216,13 +241,11 @@ function earlier(day: string): { day: string; focus: string }[] {
 	return out.slice(0, 5);
 }
 
-/** The plan as the app will run it: the coach's own items are kept in the item table, and what would give an answer away is left out. */
-function build(r: z.infer<typeof Review>, words: ItemRow[], texts: string[], prompts: string[], misread: Misread[], written: string[]): CoachStep[] {
-	const raw = Array.isArray(r.plan) ? (r.plan as Record<string, unknown>[]).filter((s) => s && typeof s === 'object') : [];
+/** The steps the coach planned, with the exercises that are sound. */
+function checkedSteps(r: z.infer<typeof Review>, words: ItemRow[], prompts: string[], misread: Misread[], written: string[]): CoachStep[] {
 	const offered = new Map(words.map((w) => [w.id, `${w.exercise}:${w.lang}`]));
-	const byId = new Map(words.map((w) => [w.id, w]));
-	// a paused game is kept here for the cards written below, and dropped at the end when it has none
-	const steps = safeSteps(r.plan, {}, offered)
+	// a paused game is kept here for the cards build() writes, and dropped there when it has none
+	return safeSteps(r.plan, {}, offered)
 		.map((s) => {
 			if (!s.tasks) return s;
 			// an exercise may not be made of a prompt, and a prompt is trained only when one was misread
@@ -235,9 +258,24 @@ function build(r: z.infer<typeof Review>, words: ItemRow[], texts: string[], pro
 			return { ...s, tasks, count: tasks.length };
 		})
 		.filter((s) => !s.tasks || s.tasks.length);
-	const shown = [r.summary, ...r.going_well, ...[...r.focus, ...r.words].flatMap((x) => Object.values(x)), ...r.pieces.flatMap((p) => [p.why, p.sharper, ...p.errors.map((e) => e.better)]), ...misread.flatMap((m) => [m.missing, m.better]), ...steps.flatMap((s) => [s.reason, ...(s.tasks ?? []).flatMap((t) => [t.title, t.instruction, t.material, ...t.criteria, ...Object.values(t.source ?? {})])])].join('\n');
+}
+
+/** Everything of the review and its exercises that the owner reads before or during the session. */
+const shownText = (r: z.infer<typeof Review>, misread: Misread[], steps: CoachStep[]) =>
+	[r.summary, ...r.going_well, ...r.focus.flatMap((x) => Object.values(x)), ...r.pieces.flatMap((p) => [p.why, p.sharper, ...p.errors.map((e) => e.better)]), ...misread.flatMap((m) => [m.missing, m.better]), ...steps.flatMap((s) => [s.reason, ...(s.tasks ?? []).flatMap((t) => [t.title, t.instruction, t.material, ...t.criteria, ...Object.values(t.source ?? {})])])].join('\n');
+
+/**
+ * The plan as the app will run it: the coach's own items are kept in the item table, and what would give an answer away
+ * is left out. With "mine", the cards made from their writing that night, the session opens on their own words: those
+ * first, then what still waits from earlier nights.
+ */
+function build(r: z.infer<typeof Review>, words: ItemRow[], texts: string[], prompts: string[], misread: Misread[], written: string[], mine?: Record<'en' | 'pt-PT', string[]>): CoachStep[] {
+	const raw = Array.isArray(r.plan) ? (r.plan as Record<string, unknown>[]).filter((s) => s && typeof s === 'object') : [];
+	const byId = new Map(words.map((w) => [w.id, w]));
+	const steps = checkedSteps(r, words, prompts, misread, written);
+	const shown = shownText(r, misread, steps);
 	// a card whose answer the review names is dropped; an A4 part and an A2 category are shown anyway, so they are no answer
-	const named = (w: ItemRow | undefined) => (w?.exercise === 'A1' || w?.exercise === 'A8') && [w.target ?? '', ...((w.prompt.accept as string[]) ?? [])].some((x) => x && sentenceUsesWord(shown, x));
+	const named = (w: ItemRow | undefined) => !!w && (ownKind(w) ? gives(shown, answersOf(w), ownKind(w)!, lineOf(w)) : (w.exercise === 'A1' || w.exercise === 'A8') && [w.target ?? '', ...((w.prompt.accept as string[]) ?? [])].some((x) => x && sentenceUsesWord(shown, x)));
 	const withCards = steps.map(({ items, ...s }) => {
 		const own = raw.find((x) => x.exercise === s.exercise && x.lang === s.lang)?.new;
 		const fresh = (Array.isArray(own) ? own : [])
@@ -250,7 +288,10 @@ function build(r: z.infer<typeof Review>, words: ItemRow[], texts: string[], pro
 		const ids = [...new Set([...fresh, ...(items ?? []).filter((id) => !named(byId.get(id)))])].slice(0, s.count);
 		return ids.length ? { ...s, items: ids } : s;
 	});
-	return onlyCards(withCards, PAUSED);
+	const planned = onlyCards(withCards, PAUSED);
+	if (!mine) return planned;
+	const waiting = (lang: 'en' | 'pt-PT') => [...new Set([...mine[lang], ...ownWaiting(lang).filter((w) => !named(w)).map((w) => w.id)])];
+	return ownFirst(planned, { en: waiting('en'), 'pt-PT': waiting('pt-PT') }, ownRoom(getSettings().sessionMinutes));
 }
 
 /** Hold back and bring back review cards, among those offered. */
@@ -267,7 +308,7 @@ function reviews(raw: unknown, cards: ReturnType<typeof coachCards>): { held: nu
 	return { held, brought };
 }
 
-function render(forDate: string, day: string, r: z.infer<typeof Review>, steps: CoachStep[], own: ReturnType<typeof ownWords>, cards: { held: number; brought: number }, kinds: ReturnType<typeof byKind>, misread: Misread[]): string {
+function render(forDate: string, day: string, r: z.infer<typeof Review>, steps: CoachStep[], own: ReturnType<typeof ownWords>, cards: { held: number; brought: number }, kinds: ReturnType<typeof byKind>, misread: Misread[], bank: { used: number; back: number }): string {
 	const one = oneLine;
 	const writing = kinds.writing.map((i) => i.text);
 	const texts = [...writing, ...kinds.spoken];
@@ -280,7 +321,6 @@ function render(forDate: string, day: string, r: z.infer<typeof Review>, steps: 
 		if (ofPrompts(f.title, f.why, f.better)) return false;
 		return f.from === 'training' || (Object.hasOwn(from, f.from) && isQuoteFrom(f.quote, from[f.from]));
 	});
-	const words = r.words.filter((w) => !(isQuoteFrom(w.instead_of, prompts, 2) && !isQuoteFrom(w.instead_of, texts, 2)));
 	const grade = (x: unknown) => Math.round(Number(String(x ?? '').match(/^[1-5](?:\.\d+)?(?=$|\/)/)?.[0])) || null;
 	const n = (s: string) => own.items.filter((i) => i.source === s).length;
 	const read = [['journal', 'journal entries'], ['voice', 'voice journals'], ['posts', 'files of posts'], ['message', 'messages'], ['late', 'older messages that arrived late']].filter(([k]) => n(k)).map(([k, l]) => `${n(k)} ${l}`).join(', ') || 'no text of yours';
@@ -313,7 +353,10 @@ function render(forDate: string, day: string, r: z.infer<typeof Review>, steps: 
 		for (const m of misread) out.push(`- You: *${one(m.said)}* Then: *${one(m.then)}* ${one(m.missing)}${m.better ? ` Enough would have been: *${one(m.better)}*` : ''}`);
 		if (misread.length) out.push('');
 	}
-	if (words.length) out.push('## Words to try', '', ...words.slice(0, 5).map((w) => `- **${one(w.word)}**: ${one(w.meaning)}${w.instead_of && isQuoteFrom(w.instead_of, texts, 2) ? ` Instead of "${one(w.instead_of)}".` : ''}${w.example ? ` *${one(w.example)}*` : ''}`), '');
+	// never which words: they are about to be asked for
+	const own_ = ownItems(steps.flatMap((s) => (s.exercise === 'A1' ? (s.items ?? []) : []))).length;
+	const about = [own_ && `${own_} ${own_ === 1 ? 'card' : 'cards'} from your own lines ${own_ === 1 ? 'opens' : 'open'} this session. You see what you wrote and find what it was missing.`, bank.used && `${bank.used} ${bank.used === 1 ? 'word' : 'words'} you practised turned up in what you wrote or said.`, bank.back && `${bank.back} ${bank.back === 1 ? 'word' : 'words'} you had practised went missing again, so ${bank.back === 1 ? 'it is' : 'they are'} back in review.`].filter(Boolean);
+	if (about.length) out.push('## Your words', '', about.join(' '), '');
 	if (cards.held || cards.brought) out.push('## Review cards', '', [cards.held && `${cards.held} held back as of little use for now.`, cards.brought && `${cards.brought} brought back.`].filter(Boolean).join(' '), '');
 	out.push('## What it read', '', `Your training and ${read} from ${day}, ${forDate === day ? 'so far' : '05:00 to 05:00'}.${own.dropped ? ` ${own.dropped} messages were left out as pasted, written by an agent or too short.` : ''}${own.truncated ? ' The day was longer than the limit, so part of it was left out.' : ''}${own.unreadable ? ` ${own.unreadable} collected files could not be read.` : ''} Read by ${env.modelCoach}. ${basis(day)}`);
 	return out.join('\n') + '\n' + stepsBlock(steps);
@@ -328,7 +371,7 @@ function render(forDate: string, day: string, r: z.infer<typeof Review>, steps: 
 export function setToday(raw: unknown, words: ItemRow[], texts: string[], minutes?: number): { steps: { exercise: string; lang: string; count: number }[]; plan: string } | string {
 	if (!journalAvailable()) return 'The journal folder is not mounted, so there is nowhere to keep the plan.';
 	const date = localDate();
-	const r = { summary: '', going_well: [], focus: [], pieces: [], words: [], plan: raw } as z.infer<typeof Review>;
+	const r = { summary: '', going_well: [], focus: [], pieces: [], words: [], misused: [], plan: raw } as z.infer<typeof Review>;
 	const steps = build(r, words, texts, [], [], []);
 	if (!steps.length) return 'Nothing was taken: no step was a known exercise in en or pt-PT with something to do.';
 	const md = readCoach(date);

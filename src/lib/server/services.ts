@@ -112,10 +112,11 @@ export function chooseItem(
 	}).item;
 }
 
-/** Practice items never shown yet. */
+/** Practice items never shown yet. A card from the owner's own writing waits until it was answered, not only opened: its review card says it was. */
 export function unseenItems(exercise: string, lang: Lang): ItemRow[] {
 	const seen = lastSeenMap(exercise, lang);
-	return practiceItems(exercise, lang).filter((i) => !seen.has(i.id));
+	const carded = new Set((sqlite.prepare('SELECT item_id id FROM card').all() as { id: string }[]).map((r) => r.id));
+	return practiceItems(exercise, lang).filter((i) => (i.prompt.own ? !carded.has(i.id) : !seen.has(i.id)));
 }
 
 /** Items of an exercise and language shown in practice within the last `days` days. */
@@ -238,7 +239,7 @@ function dueWhere(lang?: string) {
 export function dueCards(limit: number, lang?: string): (CardRow & { item: ItemRow })[] {
 	const w = dueWhere(lang);
 	const rows = sqlite
-		.prepare(`SELECT c.id FROM card c JOIN item i ON i.id = c.item_id WHERE ${w.sql} ORDER BY c.sticky DESC, c.due ASC LIMIT ?`)
+		.prepare(`SELECT c.id FROM card c JOIN item i ON i.id = c.item_id WHERE ${w.sql} ORDER BY EXISTS (SELECT 1 FROM json_each(c.tags) t WHERE t.value = 'own') DESC, c.sticky DESC, c.due ASC LIMIT ?`)
 		.all(...([...w.args, limit] as any[])) as { id: string }[];
 	return rows.map((r) => {
 		const c = db.select().from(schema.card).where(eq(schema.card.id, r.id)).get()!;
@@ -264,19 +265,19 @@ export function applyReview(cardId: string, computed: Grade, final: Grade, meta:
 
 // ---------- cards the coach holds back ----------
 
-/** Cards the coach may hold back or bring back: general vocabulary it or the seed supplied, never a word the owner captured. */
+/** Cards the coach may hold back or bring back: general vocabulary it or the seed supplied, never a word the owner captured or one from their own writing. */
 export function coachCards(until: number): { id: string; lang: string; word: string; held: boolean; due: boolean; missed: number }[] {
 	const paused = Object.keys(PAUSED);
 	const rows = sqlite
 		.prepare(
 			`SELECT c.id, i.lang, i.target word, c.tags, c.due, (SELECT count(*) FROM review_log r WHERE r.card_id = c.id AND r.grade_final = 1) missed FROM card c JOIN item i ON i.id = c.item_id
-			 WHERE c.suspended = 0 AND i.active = 1 AND i.source IN ('seed', 'coach') AND c.vocab_id IS NULL
+			 WHERE c.suspended = 0 AND i.active = 1 AND i.source IN ('seed', 'coach') AND json_extract(i.prompt, '$.own') IS NULL AND c.vocab_id IS NULL
 			 AND i.id NOT IN (SELECT item_id FROM tot_log WHERE item_id IS NOT NULL UNION SELECT item_id FROM vocab_entry WHERE item_id IS NOT NULL) ${paused.length ? `AND i.exercise NOT IN (${paused.map(() => '?').join(',')})` : ''}`
 		)
 		.all(...paused) as { id: string; lang: string; word: string; tags: string; due: number; missed: number }[];
 	return rows
 		.map((r) => ({ id: r.id, lang: r.lang, word: r.word, tags: JSON.parse(r.tags) as string[], due: r.due <= until, missed: r.missed }))
-		.filter((r) => !r.tags.some((t) => ['kept', 'tot_log', 'vocab', 'missed'].includes(t)) && (r.due || r.tags.includes('held')))
+		.filter((r) => !r.tags.some((t) => ['kept', 'tot_log', 'vocab', 'missed', 'own'].includes(t)) && (r.due || r.tags.includes('held')))
 		.map(({ tags, ...r }) => ({ ...r, held: tags.includes('held') }));
 }
 

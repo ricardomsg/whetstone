@@ -4,6 +4,8 @@ import { db, schema } from '$lib/server/db';
 import { historyItem } from '$lib/server/history';
 import { promptFor } from '$lib/core/chat';
 import { graded } from '$lib/server/exercises/e1';
+import { getItem } from '$lib/server/services';
+import { lineOf } from '$lib/server/coach/own';
 
 export const load = ({ params }) => {
 	const h = historyItem(params.id);
@@ -21,6 +23,8 @@ export const load = ({ params }) => {
 		flat: r.exercise === 'A4' ? r.target : null,
 		itemId: r.item_id,
 		prompt,
+		// a card from the owner's writing was asked on their line, which lives in the journal folder
+		line: r.item_id && (r.exercise === 'A1' || (r.exercise === 'B2' && parse(r.input)?.line)) ? lineOf(getItem(r.item_id)!) : null,
 		input: parse(r.input) ?? {},
 		metrics: parse(r.metrics) ?? {},
 		feedback: parse(r.feedback),

@@ -122,15 +122,19 @@ export function notesForOwner(): { where: string; instructions: string; files: {
  */
 export function givesAway(o: { also?: string[]; hidden?: string[] } = {}): (text: string) => boolean {
 	const words = new Set((o.also ?? []).filter(Boolean));
+	// a small grammatical word would refuse every note, and says nothing without its line
+	const notSmall = "coalesce(json_extract(i.prompt, '$.own'), '') != 'grammar'";
 	const add = (rows: unknown[]) => rows.forEach((r) => (r as { w: string | null }).w && words.add((r as { w: string }).w));
 	const resting = ['A4', ...Object.keys(PAUSED)];
-	add(sqlite.prepare(`SELECT DISTINCT i.target w FROM card c JOIN item i ON i.id = c.item_id WHERE c.suspended = 0 AND i.exercise NOT IN (${resting.map(() => '?').join(',')})`).all(...resting));
+	add(sqlite.prepare(`SELECT DISTINCT i.target w FROM card c JOIN item i ON i.id = c.item_id WHERE c.suspended = 0 AND ${notSmall} AND i.exercise NOT IN (${resting.map(() => '?').join(',')})`).all(...resting));
 	// a paused drill opens only on a card the coach set, so what is open or planned counts for it too
 	const out = ['A4'];
-	add(sqlite.prepare(`SELECT DISTINCT i.target w FROM attempt a JOIN item i ON i.id = a.item_id WHERE a.finished_at IS NULL AND a.started_at > ? AND i.exercise != 'A4'`).all(Date.now() - 24 * 3_600_000));
+	add(sqlite.prepare(`SELECT DISTINCT i.target w FROM attempt a JOIN item i ON i.id = a.item_id WHERE a.finished_at IS NULL AND a.started_at > ? AND ${notSmall} AND i.exercise != 'A4'`).all(Date.now() - 24 * 3_600_000));
 	const plan = sqlite.prepare('SELECT plan FROM daily_session WHERE date = ? ORDER BY created_at DESC LIMIT 1').get(localDate()) as { plan: string } | undefined;
 	const ids = plan ? (JSON.parse(plan.plan) as { exercise: string; items?: string[] }[]).filter((s) => !out.includes(s.exercise)).flatMap((s) => s.items ?? []) : [];
-	if (ids.length) add(sqlite.prepare(`SELECT target w FROM item WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids));
+	// words from their own writing that wait for a coming session
+	add(sqlite.prepare(`SELECT DISTINCT i.target w FROM item i WHERE json_extract(i.prompt, '$.own') = 'word' AND i.active = 1 AND NOT EXISTS (SELECT 1 FROM card c WHERE c.item_id = i.id)`).all());
+	if (ids.length) add(sqlite.prepare(`SELECT i.target w FROM item i WHERE ${notSmall} AND i.id IN (${ids.map(() => '?').join(',')})`).all(...ids));
 	const list = [...words];
 	const hidden = (o.hidden ?? []).filter(Boolean);
 	return (text) => list.some((w) => namesWord(text, w)) || (hidden.length > 0 && sharesRun([text], hidden, 4));

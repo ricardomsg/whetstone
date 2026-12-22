@@ -25,7 +25,7 @@ export const POST = async ({ request }) => {
 		case 'hint':
 			return json(A1.hint(b.attemptId, !!b.giveUp));
 		case 'sentence':
-			return json(await A1.sentence(b.attemptId, String(b.text ?? '')));
+			return json(await A1.sentence(b.attemptId, String(b.text ?? ''), b.skip === true));
 	}
 	error(400, 'unknown action');
 };
