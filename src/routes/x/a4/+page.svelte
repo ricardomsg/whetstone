@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { post } from '$lib/api';
+	import { dayBack, post } from '$lib/api';
 	import Feedback from '$lib/components/Feedback.svelte';
 	import DrillHeader from '$lib/components/DrillHeader.svelte';
 	import BookMarked from '@lucide/svelte/icons/book-marked';
@@ -10,6 +10,7 @@
 
 	const lang = page.url.searchParams.get('lang') ?? 'en';
 	const ds = page.url.searchParams.get('ds');
+	const back = dayBack(page.url) ?? '/';
 	const bench = page.url.searchParams.get('bench');
 	let cur = $state<any>(null);
 	let alts = $state<string[]>(['', '', '', '', '']);
@@ -92,7 +93,7 @@
 		{/if}
 		<div class="row">
 			{#if bench}<button class="primary lg block" onclick={() => (location.href = '/benchmark/' + bench)}>Back to the benchmark</button>
-			{:else}<button class="primary lg" style="flex:1" onclick={load}>Another sentence</button><a class="btn lg" href={ds ? '/' : '/drills'}>Done</a>{/if}
+			{:else}<button class="primary lg" style="flex:1" onclick={load}>Another sentence</button><a class="btn lg" href={ds ? back : '/drills'}>Done</a>{/if}
 		</div>
 	{/if}
 {/if}

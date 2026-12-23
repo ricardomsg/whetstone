@@ -5,6 +5,12 @@ export async function post<T = any>(url: string, body: unknown = {}): Promise<T>
 	return data as T;
 }
 
+/** Where a drill leads back to when it was opened from an earlier day's plan: that day on Home. */
+export function dayBack(url: URL): string | null {
+	const day = url.searchParams.get('day');
+	return day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? `/?day=${day}` : null;
+}
+
 export function fmtMs(ms: number | null | undefined): string {
 	if (ms == null) return '—';
 	return ms < 10_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 1000)} s`;

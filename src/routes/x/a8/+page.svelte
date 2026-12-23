@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
-	import { post, fmtMs } from '$lib/api';
+	import { dayBack, post, fmtMs } from '$lib/api';
 	import Countdown from '$lib/components/Countdown.svelte';
 	import DrillHeader from '$lib/components/DrillHeader.svelte';
 	import Score from '$lib/components/Score.svelte';
@@ -13,6 +13,7 @@
 	const lang = page.url.searchParams.get('lang') === 'en' ? 'en' : 'pt-PT';
 	const pt = lang === 'pt-PT';
 	const ds = page.url.searchParams.get('ds');
+	const back = dayBack(page.url) ?? '/';
 	let itemParam = page.url.searchParams.get('item');
 	const total = Number(page.url.searchParams.get('n') ?? 8);
 
@@ -135,7 +136,7 @@
 	}
 	function go() {
 		if (n < total) next();
-		else location.href = ds ? '/' : '/drills';
+		else location.href = ds ? back : '/drills';
 	}
 
 	/** The context sentence with the cue picked out. */
@@ -235,7 +236,7 @@
 		{#if msg}<p class="small muted">{msg.text}</p>{/if}
 		{#if result.addedToDeck}<p class="small muted">Added to your review deck, so it comes back spaced out.</p>{/if}
 	</div>
-	<button class="primary lg block" onclick={go}>{n < total ? 'Next' : ds ? 'Back to today' : 'Done'} <ArrowRight size={18} /></button>
+	<button class="primary lg block" onclick={go}>{n < total ? 'Next' : ds ? 'Back to the plan' : 'Done'} <ArrowRight size={18} /></button>
 {/if}
 
 <style>

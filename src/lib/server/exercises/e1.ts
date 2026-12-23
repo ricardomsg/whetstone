@@ -3,14 +3,13 @@ import { createHash } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import { isCopy, oneLine, pastedLines, plain, taskShown, workMark, workSection, type CoachTask } from '$lib/core/coach';
 import { renderMarkdown } from '$lib/core/markdown';
-import { localDate } from '$lib/server/dates';
 import { check } from '../judge/run';
 import { sqlite } from '../db';
-import { coachFor } from '../coach';
+import { coachTasks } from '../coach';
 import { env } from '../env';
 import { featureEnabled } from '../settings';
 import { appendWork, readWork } from '../journal/store';
-import { finishAttempt, getAttempt, patchAttempt, rate, startAttempt } from '../services';
+import { finishAttempt, getAttempt, patchAttempt, rate, sessionDate, startAttempt } from '../services';
 import type { Lang } from '../db/schema';
 
 // E1 — an exercise the coach wrote. The task, the answer and the feedback live in the journal folder only:
@@ -18,12 +17,12 @@ import type { Lang } from '../db/schema';
 
 const keyOf = (lang: string, t: CoachTask) => createHash('sha256').update(JSON.stringify([lang, t.title, t.instruction, t.material])).digest('hex').slice(0, 16);
 
-const tasksOf = (date: string, lang: string) => (coachFor(date)?.steps.find((s) => s.exercise === 'E1' && s.lang === lang)?.tasks ?? []).map((task) => ({ key: keyOf(lang, task), task }));
+const tasksOf = (date: string, lang: string) => coachTasks(date, lang).map((task) => ({ key: keyOf(lang, task), task }));
 
 const doneKeys = (date: string) =>
 	new Set((sqlite.prepare("SELECT json_extract(input, '$.key') k FROM attempt WHERE exercise = 'E1' AND finished_at IS NOT NULL AND json_extract(input, '$.date') = ?").all(date) as { k: string }[]).map((r) => r.k));
 
-/** Tasks not answered yet today, with their length, in the coach's order. */
+/** A date's tasks not answered yet, with their length, in the coach's order. */
 export function tasksLeft(date: string, lang: string): CoachTask[] {
 	if (env.provider === 'none' || !featureEnabled('coach-exercise')) return []; // nothing could grade it
 	const done = doneKeys(date);
@@ -37,7 +36,7 @@ export function tasksSeen(date: string) {
 }
 
 export function next(lang: Lang, ctx: { dailySessionId?: string | null } = {}) {
-	const date = localDate();
+	const date = sessionDate(ctx.dailySessionId); // the exercises of the day whose plan this is, whatever day it is now
 	const done = doneKeys(date);
 	const all = tasksOf(date, lang);
 	const t = all.find((x) => !done.has(x.key));

@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { post } from '$lib/api';
+	import { dayBack, post } from '$lib/api';
 	import DrillHeader from '$lib/components/DrillHeader.svelte';
 	import Feedback from '$lib/components/Feedback.svelte';
 
 	const lang = page.url.searchParams.get('lang') ?? 'en';
 	const ds = page.url.searchParams.get('ds');
-	let total = $state(1); // set by the server, which counts today's exercises
+	const back = dayBack(page.url) ?? '/today';
+	let total = $state(1); // set by the server, which counts the day's exercises
 	let cur = $state<any>(null);
 	let answer = $state('');
 	let res = $state<any>(null);
@@ -50,8 +51,8 @@
 <DrillHeader code="E1" {lang} n={done + (res ? 0 : 1)} {total} {done} />
 {#if cur?.last && !res}<p class="small muted"><a href="/history/{cur.last.attemptId}">Back to your last grade</a> ({cur.last.score})</p>{/if}
 {#if cur?.empty}
-	<p class="flash">Nothing left from your coach today in this language.</p>
-	<a class="btn" href={ds ? '/today' : '/'}>Done</a>
+	<p class="flash">Nothing left from your coach for this day in this language.</p>
+	<a class="btn" href={ds ? back : '/'}>Done</a>
 {:else if cur}
 	<div class="panel accent">
 		<div class="row"><b>{cur.task.title}</b><span class="spacer"></span><span class="tiny faint num">about {cur.task.minutes} min</span></div>
@@ -96,7 +97,7 @@
 			</div>
 		{/if}
 		{#if res.grade.example}<div class="panel"><div class="eyebrow">One strong answer</div><p class="pre">{res.grade.example}</p></div>{/if}
-		<div class="row">{#if cur.left > 1}<button class="primary lg" style="flex:1" onclick={next}>Next exercise</button>{/if}<a class="btn lg" href={ds ? '/today' : '/'}>Done</a></div>
+		<div class="row">{#if cur.left > 1}<button class="primary lg" style="flex:1" onclick={next}>Next exercise</button>{/if}<a class="btn lg" href={ds ? back : '/'}>Done</a></div>
 	{/if}
 {:else if err}<p class="flash bad">{err}</p>{/if}
 

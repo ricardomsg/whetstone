@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { db, schema, sqlite } from './db';
 import { newId } from '$lib/core/ids';
-import { startOfToday } from '$lib/server/dates';
+import { localDate, startOfToday } from '$lib/server/dates';
 import { update, initialItemRating, type Rating2 } from '$lib/core/glicko2';
 import { selectFresh } from '$lib/core/rotation';
 import { newCardState, review, type StoredCard } from '$lib/core/srs';
@@ -336,6 +336,9 @@ export function getAttempt(id: string): AttemptRow | undefined {
 export function patchAttempt(id: string, patch: Partial<AttemptRow>) {
 	db.update(schema.attempt).set(patch).where(eq(schema.attempt.id, id)).run();
 }
+
+/** The date of the plan a session belongs to: today without one. */
+export const sessionDate = (id?: string | null): string => (id && db.select().from(schema.dailySession).where(eq(schema.dailySession.id, id)).get()?.date) || localDate();
 
 /** Mark a step of today's session or a benchmark run as done when an attempt finishes. */
 export function finishAttempt(id: string, patch: Partial<AttemptRow>) {

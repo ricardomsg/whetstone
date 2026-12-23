@@ -5,19 +5,22 @@
 	let { data, form } = $props();
 	let rebuilding = $state(false);
 	const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+	const day = $derived(data.past ? data.plan.date : '');
+	const name = $derived(new Date(`${data.plan.date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }));
+	const at = $derived(day ? `&day=${day}` : '');
 </script>
 
-<a href="/" class="back"><ArrowLeft size={16}/> Home</a>
-<h1>Today's session</h1>
-<p class="muted">{data.coached ? 'Built from what is due and what your coach chose after reading yesterday.' : 'Built from what is due, where you struggle, and what you have not practised lately.'}</p>
+<a href={day ? `/?day=${day}` : '/'} class="back"><ArrowLeft size={16}/> Home</a>
+<h1>{day ? name : "Today's session"}</h1>
+<p class="muted">{data.coached ? 'Built from what is due and what your coach chose after reading the day before.' : 'Built from what is due, where you struggle, and what you have not practised lately.'}</p>
 {#if data.coachHtml}<details class="panel"><summary><b>What your coach saw</b></summary><div class="review">{@html data.coachHtml}</div></details>{/if}
 <div class="layout">
 	<section>
 		<h2>Session plan</h2>
-		<Plan plan={data.plan} progress={data.progress}/>
-		{#if data.held}<form method="POST" action="?/release" class="row small muted"><span>Your coach is holding back {data.held} review card{data.held === 1 ? '' : 's'} as of little use for now.</span><button class="ghost sm" type="submit">Bring them back</button></form>{/if}
+		<Plan plan={data.plan} progress={data.progress} done={data.done} past={data.past} />
+		{#if data.held}<form method="POST" action="?/release{at}" class="row small muted"><span>Your coach is holding back {data.held} review card{data.held === 1 ? '' : 's'} as of little use for now.</span><button class="ghost sm" type="submit">Bring them back</button></form>{/if}
 	</section>
-	<form method="POST" action="?/rebuild" class="panel" use:enhance={() => { rebuilding = true; return async ({ update }) => { await update({ reset: false }); rebuilding = false; }; }}>
+	<form method="POST" action="?/rebuild{at}" class="panel" use:enhance={() => { rebuilding = true; return async ({ update }) => { await update({ reset: false }); rebuilding = false; }; }}>
 		<h2>Adjust plan</h2>
 		{#if form?.rebuilt}{@const r = form.rebuilt}
 			<div class="flash" role="status">Rebuilt at {time(r.at)}: {r.steps} step{r.steps === 1 ? '' : 's'} in {r.minutes} minutes, {r.coached ? "from your coach's review" : 'from what is due and where you struggle'}.{#if r.left.length} Not enough time for: {r.left.join(', ')}. Choose a longer session to fit {r.left.length === 1 ? 'it' : 'them'}.{/if}</div>
@@ -35,7 +38,7 @@
 				{#each [['en', 'English'], ['pt-PT', 'Português'], ['mixed', 'Both']] as [v, l]}<label class="choice"><input type="radio" name="lang" value={v} checked={data.plan.lang === v} /> {l}</label>{/each}
 			</fieldset>
 		{/if}
-		<p class="small muted">Rebuilding starts the plan again: what you already did today no longer counts toward it.</p>
+		<p class="small muted">Rebuilding starts the plan again: what you already did of it no longer counts, and stays in History.</p>
 		<button class="primary block" type="submit" disabled={rebuilding}>{rebuilding ? 'Rebuilding…' : 'Rebuild the plan'}</button>
 	</form>
 </div>

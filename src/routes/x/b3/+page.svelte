@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { post } from '$lib/api';
+	import { dayBack, post } from '$lib/api';
 	import { onMount } from 'svelte';
 	import DrillHeader from '$lib/components/DrillHeader.svelte';
 	import Edge from '$lib/components/Edge.svelte';
@@ -8,6 +8,7 @@
 
 	const lang = page.url.searchParams.get('lang') ?? undefined;
 	const ds = page.url.searchParams.get('ds');
+	const back = dayBack(page.url) ?? '/today';
 	let cur = $state<any>(null);
 	let sents = $state<string[]>([]);
 	let res = $state<any>(null);
@@ -56,6 +57,6 @@
 	{:else}
 		{#if res.graduated}<p class="flash">“{cur.word}” graduated to active.</p>{:else}<p class="muted small">{res.correctUse ? 'Counted as a correct use.' : 'Not counted as a correct use yet.'} {res.uses}/{res.goal} uses on {res.days}/{res.goalDays} days.</p>{/if}
 		<Feedback attemptId={res.attemptId} score={res.judge?.score ?? null} feedback={res.judge ? { scores: res.judge.scores, evidence: res.judge.evidence, tips: res.judge.tips, rubric: res.judge.rubricId } : { note: 'Not graded.' }} dim="VOC" />
-		<div class="row"><button class="primary" onclick={next}>Next word</button><a class="btn" href={ds ? '/today' : '/drills'}>Done</a></div>
+		<div class="row"><button class="primary" onclick={next}>Next word</button><a class="btn" href={ds ? back : '/drills'}>Done</a></div>
 	{/if}
 {/if}

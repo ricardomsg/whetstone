@@ -123,8 +123,8 @@ export function safeFiled(raw: unknown, shown: Set<string>): Filed | null {
 }
 
 const PAGES: [RegExp, string][] = [
-	[/^\/$/, 'Home'],
-	[/^\/today/, "Today's session"],
+	[/^\/$/, 'Home: a day\'s plan and the calendar'],
+	[/^\/today/, "A day's plan: today's, unless they chose an earlier day"],
 	[/^\/drills/, 'Train: the list of games and tools'],
 	[/^\/x\/a1\/setup/, 'Definition → word (A1): choosing languages'],
 	[/^\/x\/a1/, 'Definition → word (A1), in a drill'],

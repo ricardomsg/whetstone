@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
-	import { post, fmtMs } from '$lib/api';
+	import { dayBack, post, fmtMs } from '$lib/api';
 	import Countdown from '$lib/components/Countdown.svelte';
 	import DrillHeader from '$lib/components/DrillHeader.svelte';
 	import Score from '$lib/components/Score.svelte';
@@ -10,6 +10,7 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 
 	const ds0 = page.url.searchParams.get('ds');
+	const back = dayBack(page.url) ?? '/';
 	const bench = page.url.searchParams.get('bench');
 	const total = Number(page.url.searchParams.get('n') ?? (bench ? 1 : 5));
 	// Chosen languages (/x/a1/setup): read the definition in `def`, answer in each of `ans`, in that order.
@@ -159,7 +160,7 @@
 		}
 		if (bench) location.href = '/benchmark/' + bench;
 		else if (n < total) next();
-		else location.href = ds ? '/' : '/drills';
+		else location.href = ds ? back : '/drills';
 	}
 	const STATE: Record<string, [string, string]> = { correct: ['Found it', 'good'], synonym: ['Accepted synonym', 'good'], near_miss: ['Right word, other form', 'warn'], revealed: ['Revealed', 'bad'] };
 </script>
@@ -254,7 +255,7 @@
 		{#if msg}<p class="small muted">{msg.text}</p>{/if}
 		{#if result.addedToDeck}<p class="small muted">Added to your review deck, so it comes back spaced out.</p>{/if}
 	</div>
-	<button class="primary lg block" onclick={go}>{bench ? 'Back to the benchmark' : cross && step < ans.length - 1 ? `Now in ${NAMES[ans[step + 1]]}` : n < total ? 'Next word' : ds ? 'Back to today' : 'Done'} <ArrowRight size={18} /></button>
+	<button class="primary lg block" onclick={go}>{bench ? 'Back to the benchmark' : cross && step < ans.length - 1 ? `Now in ${NAMES[ans[step + 1]]}` : n < total ? 'Next word' : ds ? 'Back to the plan' : 'Done'} <ArrowRight size={18} /></button>
 {/if}
 
 <style>

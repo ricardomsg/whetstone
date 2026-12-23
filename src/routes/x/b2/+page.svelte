@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { tick, onMount } from 'svelte';
-	import { post } from '$lib/api';
+	import { dayBack, post } from '$lib/api';
 	import DrillHeader from '$lib/components/DrillHeader.svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 
 	const lang = page.url.searchParams.get('lang') ?? undefined;
 	const ds = page.url.searchParams.get('ds');
+	const back = dayBack(page.url) ?? '/today';
 	let cur = $state<any>(null);
 	let answer = $state('');
 	let hints = $state<any[]>([]);
@@ -78,10 +79,10 @@
 
 {#if cur?.capped}
 	<p class="flash">Daily cap reached ({cur.cap} reviews). The rest waits for tomorrow; the cap is in Settings.</p>
-	<a class="btn" href={ds ? '/today' : '/'}>Done</a>
+	<a class="btn" href={ds ? back : '/'}>Done</a>
 {:else if cur?.empty}
 	<p class="flash">Nothing due. {cur.done} reviewed today.</p>
-	<a class="btn" href={ds ? '/today' : '/'}>Done</a>
+	<a class="btn" href={ds ? back : '/'}>Done</a>
 {:else if cur}
 	<div class="panel prompt">
 		<div class="row small muted progress"><span class="num">{cur.done} of {cur.cap} today</span>{#if cur.sticky}<span class="tag bad">sticky word</span>{/if}{#if cur.tags.includes('own')}<span class="tag warn">from your writing</span>{/if}{#if cur.tags.includes('tot_item')}<span class="tag warn">was on the tip of your tongue</span>{/if}</div>

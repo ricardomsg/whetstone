@@ -15,7 +15,7 @@ import { coachCards, createCoachItem, getSkill, holdCard, unseenItems, zipfOf, t
 import { PAUSED } from '$lib/content/paused';
 import { sentenceUsesWord } from '$lib/core/text';
 import { guessLang, journalMetrics } from '$lib/core/journal';
-import { addDays, basis, fiveOClock, isQuoteFrom, oneLine, onlyCards, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, sharesRun, stepsBlock, withoutSteps, type CoachStep, type CoachTask, type Misread, type NewItem, type TaskSource } from '$lib/core/coach';
+import { addDays, basis, fiveOClock, isQuoteFrom, oneLine, onlyCards, provenMisreads, readSteps, reviewedDay, safeNew, safeSteps, sharesRun, stepsBlock, withoutSteps, workSection, type CoachStep, type CoachTask, type Misread, type NewItem, type TaskSource } from '$lib/core/coach';
 import { reviewFields } from '$lib/core/translate';
 import { journalAvailable, readCoach, readWork, writeCoach } from '../journal/store';
 import { byKind, GAP, ownWords, wordsAvailable } from './words';
@@ -78,6 +78,15 @@ function training(day: string) {
 	};
 }
 
+/** The work on the coach's exercises that a day's review reads: that date's file, and what was answered that day of an earlier day's plan. */
+function workOn(day: string): string {
+	const late = sqlite
+		.prepare("SELECT id, json_extract(input, '$.date') d FROM attempt WHERE exercise = 'E1' AND finished_at >= ? AND finished_at < ? AND json_extract(input, '$.date') < ? ORDER BY finished_at")
+		.all(fiveOClock(day, env.timezone), fiveOClock(addDays(day, 1), env.timezone), day) as { id: string; d: string }[];
+	const sections = late.map((a) => workSection(readWork(a.d), a.id, [])).filter((s) => !!s).map((s) => `## ${s.title}\n\n${s.body}`);
+	return [readWork(day), ...sections].filter(Boolean).join('\n\n');
+}
+
 /** Cards of each game the coach may choose from, not shown yet: the seed's and its own, nothing personal. A paused game offers only the coach's own cards. */
 export function candidates(): ItemRow[] {
 	const pick = (ex: string, lang: 'en' | 'pt-PT', n: number) => {
@@ -132,7 +141,8 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 		const lang = guessLang(text.slice(0, 4000));
 		const cards = coachCards(fiveOClock(addDays(forDate, 1), env.timezone));
 		const previous = earlier(day);
-		const texts = [...own.items.map((i) => i.text), readWork(day), ...previous.map((p) => p.focus)];
+		const work = workOn(day);
+		const texts = [...own.items.map((i) => i.text), work, ...previous.map((p) => p.focus)];
 		const prompts = kinds.conversations.flat().filter((m) => m !== GAP);
 		const drilled = (t.words as { exercise: string; word: string }[]).filter((w) => w.exercise !== 'A4').map((w) => w.word);
 		// everything they wrote or said counts as use of a word they practised, a prompt too: this reads which word, not how well
@@ -194,7 +204,7 @@ export async function runCoach(day: string, force = false, forDate = addDays(day
 				// its own memory of the learner: what it wrote on earlier nights and in the chat, where the owner talks to it
 				notes: coachNotes(),
 				// the exercises it wrote for that day, with the answers and what was said about them
-				exerciseWork: readWork(day).slice(-20_000),
+				exerciseWork: work.slice(-20_000),
 				session: { minutes: getSettings().sessionMinutes, minutesEach: { A1: 1, A2: 1.5, A4: 3, A8: 1, B2: 0.5, B3: 2, E1: 'as you set it' } },
 				...kinds,
 				cards,
@@ -379,6 +389,16 @@ export function setToday(raw: unknown, words: ItemRow[], texts: string[], minute
 	const now = db.select().from(schema.dailySession).where(eq(schema.dailySession.date, date)).orderBy(desc(schema.dailySession.createdAt)).get();
 	const p = planToday(minutes ?? now?.minutes ?? getSettings().sessionMinutes, now?.lang ?? getSettings().defaultLang);
 	return { steps: steps.map((s) => ({ exercise: s.exercise, lang: s.lang, count: s.count })), plan: (p.plan as { exercise: string; lang: string; count: number }[]).map((s) => `${s.exercise} ${s.lang} ×${s.count}`).join(', ') };
+}
+
+/** The exercises a date's review holds in a language. They hang on no card, so none is looked up. */
+export function coachTasks(date: string, lang: string): CoachTask[] {
+	if (!journalAvailable()) return [];
+	try {
+		return safeSteps(readSteps(readCoach(date) ?? ''), {}, new Map()).find((s) => s.exercise === 'E1' && s.lang === lang)?.tasks ?? [];
+	} catch {
+		return []; // as in coachFor()
+	}
 }
 
 /** The review that shapes a date's session, or null. */

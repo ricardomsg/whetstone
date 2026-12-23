@@ -115,6 +115,15 @@ export function listHistory(o: { exercise?: string; lang?: string; before?: numb
 	return { rows: rows.slice(0, limit).map(summarise), more: rows.length > limit };
 }
 
+/** What was finished for a day's plan, whenever that was, and what was practised that day outside any plan, oldest first. */
+export function listDay(date: string, from: number, to: number): HistoryRow[] {
+	return (
+		sqlite
+			.prepare(`${SELECT} LEFT JOIN daily_session s ON s.id = a.daily_session_id WHERE a.finished_at IS NOT NULL AND a.benchmark_run_id IS NULL AND (s.date = ? OR s.id IS NULL AND a.started_at >= ? AND a.started_at < ?) ORDER BY a.finished_at`)
+			.all(date, from, to) as any[]
+	).map(summarise);
+}
+
 export function historyItem(id: string) {
 	const r = sqlite.prepare(`${SELECT} WHERE a.id = ?`).get(id) as any;
 	return r ? { row: summarise(r), raw: r } : null;

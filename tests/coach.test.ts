@@ -14,7 +14,7 @@ vi.mock('../src/lib/server/llm/provider', async (orig) => ({ ...(await orig<obje
 
 import { env } from '../src/lib/server/env';
 import { db, schema, sqlite } from '../src/lib/server/db';
-import { planToday, plannedItem, todayPlan } from '../src/lib/server/planner';
+import { planToday, plannedItem, dayPlan } from '../src/lib/server/planner';
 import { runCoach } from '../src/lib/server/coach';
 import { GAP } from '../src/lib/server/coach/words';
 import { localDate } from '../src/lib/server/dates';
@@ -275,7 +275,7 @@ describe('the session', () => {
 		writeCoach(localDate(), '# Coach\n' + stepsBlock(steps));
 		const row = planToday();
 		expect(JSON.stringify(db.select().from(schema.dailySession).all())).not.toContain('PRIVATE REASON');
-		const t = todayPlan();
+		const t = dayPlan();
 		expect(t.coached).toBe(true);
 		expect(t.plan.plan[0]).toMatchObject({ exercise: 'A1', count: 2, reason: 'PRIVATE REASON' });
 		expect(JSON.stringify(t)).not.toContain('"w3"');
@@ -291,12 +291,12 @@ describe('the session', () => {
 			db.delete(schema.dailySession).run();
 			const bad = `# Coach\n<!-- coach-plan ${plan} -->\n`;
 			writeCoach(localDate(), bad);
-			for (const p of todayPlan().plan.plan) expect(['A1', 'A2', 'A4', 'B2', 'B3'], plan).toContain(p.exercise);
+			for (const p of dayPlan().plan.plan) expect(['A1', 'A2', 'A4', 'B2', 'B3'], plan).toContain(p.exercise);
 			db.delete(schema.dailySession).run();
 			writeCoach(localDate(), '# Coach\n' + stepsBlock(steps));
 			planToday();
 			writeCoach(localDate(), bad);
-			expect(() => todayPlan(), plan).not.toThrow();
+			expect(() => dayPlan(), plan).not.toThrow();
 		}
 	});
 	it('adds nothing of the rules to a session the coach planned, even with time left, and skips Use it with no words', () => {
@@ -309,10 +309,10 @@ describe('the session', () => {
 		expect((planToday(15, 'en').plan as any[]).filter((s) => s.coach).map((s) => s.lang)).toEqual(['pt-PT']);
 	});
 	it('falls back to the rules without a review, or with the journal folder gone', () => {
-		expect(todayPlan().coached).toBe(false);
+		expect(dayPlan().coached).toBe(false);
 		db.delete(schema.dailySession).run();
 		env.journalDir = '';
-		expect(todayPlan().coached).toBe(false);
+		expect(dayPlan().coached).toBe(false);
 	});
 });
 
@@ -342,7 +342,7 @@ describe('more freedom', () => {
 		await run({ plan: [{ exercise: 'A8', lang: 'pt-PT', count: 3, reason: 'r', new: [card] }] });
 		const p = planToday(15, 'mixed');
 		const id = plannedItem(p.id, 'A8', 'pt-PT')!;
-		expect(todayPlan().plan.plan.find((s) => s.exercise === 'A8')).toMatchObject({ count: 1 });
+		expect(dayPlan().plan.plan.find((s) => s.exercise === 'A8')).toMatchObject({ count: 1 });
 		expect(A8.start('pt-PT', { itemId: id, fromPlan: true, dailySessionId: p.id }).item).toMatchObject({ cue: 'deadline', source: 'coach' });
 		expect(() => A8.start('pt-PT', {})).toThrow();
 	});
@@ -355,7 +355,7 @@ describe('more freedom', () => {
 		ensureCard('w2', []);
 		const p = planToday(15, 'mixed').plan as any[];
 		expect(p.map((s) => [s.exercise, s.count])).toEqual([['E1', 2], ['B2', 1], ['A1', 2]]);
-		expect(JSON.stringify(todayPlan())).not.toContain('SECRET');
+		expect(JSON.stringify(dayPlan())).not.toContain('SECRET');
 	});
 	it('can leave reviews out, and a plan that does not mention them keeps them first', async () => {
 		ensureCard('w2', []);
@@ -446,7 +446,7 @@ describe('more freedom', () => {
 		expect(dump()).not.toMatch(/MYREADING|MYANSWER/);
 	});
 	it('a step never asks for more than can still be done', async () => {
-		const left = () => (todayPlan().plan.plan as any[]).find((s) => s.exercise === 'E1').count;
+		const left = () => (dayPlan().plan.plan as any[]).find((s) => s.exercise === 'E1').count;
 		await run({ plan: [plan[0]] });
 		planToday(15, 'mixed');
 		expect(left()).toBe(2);

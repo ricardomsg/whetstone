@@ -14,6 +14,7 @@
 	import Stone from '$lib/components/Stone.svelte';
 	import Edge from '$lib/components/Edge.svelte';
 	import Plan from '$lib/components/Plan.svelte';
+	import Calendar from '$lib/components/Calendar.svelte';
 	import Flame from '@lucide/svelte/icons/flame';
 	import Trophy from '@lucide/svelte/icons/trophy';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -27,7 +28,9 @@
 	const totalUnits = $derived(steps.reduce((a, p) => a + p.count, 0));
 	const doneUnits = $derived(steps.reduce((a, p) => a + done(p), 0));
 	const next = $derived(steps.find((p) => done(p) < p.count));
-	const link = (p: any) => `${p.href}&ds=${data.plan.id}&n=${Math.max(1, p.count - done(p))}`;
+	const link = (p: any) => `${p.href}&ds=${data.plan.id}&n=${Math.max(1, p.count - done(p))}${data.past ? `&day=${data.plan.date}` : ''}`;
+	const adjust = $derived(data.past ? `/today?day=${data.plan.date}` : '/today');
+	const dayName = $derived(new Date(`${data.plan.date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }));
 	const capture = [
 		{ h: '/capture/tot', t: 'Tip of my tongue', s: "Save a meaning while it’s fresh", i: MessageCircleQuestion },
 		{ h: '/sessions', t: 'Resume note', s: 'Choose a task before a break', i: Bookmark },
@@ -44,33 +47,35 @@
 		<div class="eyebrow">{today}</div>
 		<h1>{greet}{data.displayName ? `, ${data.displayName}` : ''}</h1>
 	</div>
-	{#if data.streak}<span class="row small streak"><Flame size={18} /> {data.streak}-day streak</span>{/if}
+	{#if data.past}<a class="btn" href="/">Back to today</a>{:else if data.streak}<span class="row small streak"><Flame size={18} /> {data.streak}-day streak</span>{/if}
 </div>
 
 <section class="hero">
 	<div class="art"><Stone /></div>
 	<div class="session">
 		<div class="row small"><Clock size={16}/> {data.plan.minutes} min <span class="sep"></span> {doneUnits} of {totalUnits} done</div>
-		<h2>{doneUnits >= totalUnits && totalUnits ? 'Done for today' : "Today’s session"}</h2>
+		<h2>{data.past ? dayName : doneUnits >= totalUnits && totalUnits ? 'Done for today' : "Today’s session"}</h2>
 		<Edge total={totalUnits} done={doneUnits} />
 		<div class="row actions">
 			{#if next}
 				<a class="btn primary" href={link(next)} aria-label="{doneUnits ? 'Continue' : 'Start session'}: {EXERCISES[next.exercise].title}">{doneUnits ? 'Continue' : 'Start session'} <ArrowRight size={18}/></a>
 			{/if}
-			<a class="btn ghost" href="/today"><Sliders size={16}/> Adjust</a>
+			{#if next || !data.past}<a class="btn ghost" href={adjust}><Sliders size={16}/> Adjust</a>{/if}
 		</div>
 	</div>
 </section>
 
 <div class="columns">
-	<section>
-		<div class="heading"><h2>Session plan</h2><a href="/today" class="small">View plan <ArrowRight size={15}/></a></div>
-		<Plan plan={data.plan} progress={data.progress} compact />
-		<div class="nudges">
+	<div class="month"><Calendar cal={data.calendar} day={data.plan.date} /></div>
+	<section class="plan">
+		<div class="heading"><h2>Session plan</h2><a href={adjust} class="small">View plan <ArrowRight size={15}/></a></div>
+		{#if data.past && !data.coached && !data.done.length}<p class="small muted">Your coach wrote no session for this day, so the plan is made from what is due and where you struggle.</p>{/if}
+		<Plan plan={data.plan} progress={data.progress} done={data.done} past={data.past} compact />
+		{#if !data.past}<div class="nudges">
 			{#if data.threadsDue}<a href="/threads"><MessagesSquare size={19} /><b class="spacer">{data.threadsDue} conversation{data.threadsDue === 1 ? '' : 's'} due for recall</b><ChevronRight size={16} /></a>{/if}
 			<a href="/checkin"><Sun size={20} /><span><b>Check-in</b><span class="small muted">{data.checkin ? 'Done today' : 'Six quick answers for today'}</span></span><ChevronRight size={16} /></a>
 			{#if data.benchDue}<a href="/benchmark"><Trophy size={19} /><span><b>{data.lastBench ? 'Benchmark due' : 'First benchmark'}</b><span class="small muted">About 15 minutes, sets your baseline</span></span><ChevronRight size={16} /></a>{/if}
-		</div>
+		</div>{/if}
 	</section>
 	<section class="capture">
 		<h2>Quick capture</h2>
@@ -92,7 +97,7 @@
 	</section>
 </div>
 
-{#if skills.length}
+{#if skills.length && !data.past}
 	<div class="row" style="margin-top:26px"><h2 style="margin:0">Skills</h2><span class="spacer"></span><a class="small" href="/dashboard">Progress</a></div>
 	<div class="skills">
 		{#each skills as s}
@@ -108,7 +113,7 @@
 	</div>
 {/if}
 
-{#if data.recent.length}
+{#if data.recent.length && !data.past}
 	<div class="row" style="margin-top:26px"><h2 style="margin:0">Latest</h2><span class="spacer"></span><a class="small" href="/history">History</a></div>
 	<div class="panel flat" style="padding:2px 12px">
 		<div class="list">
@@ -135,7 +140,10 @@
 	.actions { margin-top: 30px; gap: 8px; }
 	.actions .primary { gap: 18px; padding: 13px 20px; }
 	.actions .ghost { color: var(--text); }
-	.columns { margin-top: 38px; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 5cqi; }
+	.columns { margin-top: 38px; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 5cqi; }
+	.plan { grid-column: 1; grid-row: 1 / span 2; }
+	.month { grid-column: 2; margin-bottom: 30px; }
+	.plan > p { margin: 0 0 14px; }
 	h2 { margin: 0; }
 	.columns .heading { margin-bottom: 14px; }
 	.heading a { min-height: 32px; display: flex; align-items: center; gap: 6px; font-weight: 570; }
@@ -152,7 +160,8 @@
 	details { margin-top: 6px; }
 	.pending { display: grid; gap: 8px; margin-top: 16px; }
 	@container (max-width: 740px) {
-		.columns { grid-template-columns: 1fr; gap: 26px; margin-top: 26px; }
+		.columns { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 26px; margin-top: 26px; }
+		.columns > :global(*) { grid-area: auto; margin: 0; }
 		.session { width: 62%; }
 		.art { right: -9%; top: 0; transform: none; }
 		.actions .primary { padding-inline: 14px; gap: 8px; }
