@@ -5,6 +5,8 @@ services:
     environment:
       WS_CLAUDE_PROJECTS_DIR: /claude-projects
       WS_JOURNAL_DIR: /journal
+      WS_LEARN_DIR: /learning
+      WS_LEARN_URL: unix:/learn-socket/bridge.sock # and WS_LEARN_TOKEN in .env
     volumes:
       - "${HOME}/.claude/projects:/claude-projects:ro"
       # The journal folder. The coach is an agent that can open any file under /journal, and write only its own
@@ -14,3 +16,8 @@ services:
       - "/path/to/journal/Journal:/journal/Journal"
       - "/path/to/journal/Journal/Voice Journals:/journal/Journal/Voice Journals:ro"
       - "/path/to/journal/Whetstone:/journal/Whetstone"
+      # Learn. The folder the tutor writes, which the app only reads.
+      - "/path/to/learning:/learning:ro"
+      # The folder that holds the learn bridge's socket. It must exist before the container starts, and belong to
+      # WS_UID. Mount the folder, never the socket itself: the bridge makes a new socket each time it starts.
+      - "/path/to/learn-socket:/learn-socket"

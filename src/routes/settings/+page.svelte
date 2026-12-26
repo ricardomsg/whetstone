@@ -35,7 +35,7 @@
 			</div>
 			<div class="panel">
 				<h2 id="section-3">What goes to a model</h2>
-				<p class="muted small">Provider: <b>{data.provider.name}</b> · fast model {data.provider.fast} · judge model {data.provider.judge} · coach model {data.provider.coach}. When a provider is enabled, every feature switched on below can send what it lists. Nothing else leaves this server.</p>
+				<p class="muted small">Provider: <b>{data.provider.name}</b> · fast model {data.provider.fast} · judge model {data.provider.judge} · coach model {data.provider.coach}. When a provider is enabled, every feature switched on below can send what it lists. Learn does not use this provider: its tutor runs in T3 Code, once its bridge is set up. Nothing else leaves this server.</p>
 				<div class="features">
 					{#each Object.entries(data.features) as [k, f]}<label class="feature"><input type="checkbox" name="llm-{k}" checked={s.llm[k]} style="width:auto;min-height:0" aria-label={f.label} /><span><b>{f.label}</b>{#if f.work} <span class="tag warn">work content</span>{/if}<span class="muted">{f.sends}</span></span></label>{/each}
 				</div>

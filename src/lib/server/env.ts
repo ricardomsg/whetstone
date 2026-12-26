@@ -23,6 +23,10 @@ export const env = {
 	journalLinkPrefix: (e.WS_JOURNAL_LINK_PREFIX ?? '').replace(/^\/+|\/+$/g, '').replace(/(.+)/, '$1/'),
 	// Optional folder of the owner's own words, one JSON file per day, written by cli/coach/collect.mjs. The coach is off when unset.
 	ownWordsDir: e.WS_OWN_WORDS_DIR ?? '',
+	// Learn, off when unset: the bridge on the host that reaches T3 Code (unix:/path or http://…), its token, and the folder the tutor writes.
+	learnUrl: (e.WS_LEARN_URL ?? '').trim(),
+	learnToken: (e.WS_LEARN_TOKEN ?? '').trim(),
+	learnDir: (e.WS_LEARN_DIR ?? '').trim(),
 	displayName: (e.WS_DISPLAY_NAME ?? '').trim(),
 	learnerProfile: (e.WS_LEARNER_PROFILE ?? '').trim() || 'someone who writes in English and European Portuguese',
 	passphraseHash: e.WS_PASSPHRASE_HASH ?? '',

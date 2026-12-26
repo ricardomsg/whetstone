@@ -4,7 +4,7 @@ Open your Whetstone URL on a computer or phone. Over HTTPS on Android, "Add to h
 
 ## Finding your way around
 
-Use the sidebar on a computer. On a phone, the bottom bar puts Home, Train, Words and Coach within reach. More opens Conversations, Sessions, Journal, History, Progress and Settings. On Home, each mark in the session bar represents one planned item. **Adjust** opens the language and duration controls and the coach’s review when available.
+Use the sidebar on a computer. On a phone, the bottom bar puts Home, Train, Words and Coach within reach, and Learn once it is set up. More opens Conversations, Sessions, Journal, History, Progress and Settings. On Home, each mark in the session bar represents one planned item. **Adjust** opens the language and duration controls and the coach’s review when available.
 
 **Settings → Appearance** follows your device by default. Choose Light or Dark to override it, or System to follow it again. The change is immediate and stays in this browser’s local storage, separate from the practice settings you save on the server.
 
@@ -30,6 +30,48 @@ This optional feature needs `WS_JOURNAL_DIR`. The Journal tab is where you write
 - **Other words.** Select a word or a sentence and press Other words: alternatives that fit the sentence, each with its nuance, or rewordings with a different structure. Add what you are trying to say if the selection is not enough. Tap one to put it in the entry. **Find a word** takes only a description, for the word on the tip of your tongue, and inserts at the cursor. Learn sends a single word to the word inbox. Every request is logged in `Whetstone/Wording/<month>.md` in the journal folder.
 - **Report.** Press Report and say in your own words which entries to read and what you want looked at or where you need help: "all my October entries, I keep using the same connectors", "my voice journals from last week", "my last five entries". Whetstone works out the entries from what you wrote; if you would rather pick them, open Pick entries yourself, and a pick wins over the request. One report reads up to about 300k characters, roughly a month of written and voice entries. It takes up to a minute. It answers your note first, then names where the writing or speech is weakest with your own sentences rewritten, words to try instead of the ones you used, sentence shapes you do not use, spelling, and short exercises built on your entries. The numbers at the end are counted by code. The report is a file in `Whetstone/Reports/`, and its words can be sent to the inbox from the report page.
 - **What is sent.** Working out the entries sends only your request, today's date and the first and last day of the journal. A report sends the chosen entries (only the raw transcript of a voice journal) and your request; wording help sends the selection, its sentence and your description. Each has a switch in Settings → model features, and nothing of the reply is kept in the database.
+
+## Learn
+
+Pick a topic and learn it by talking with a tutor that asks more than it tells. Learn appears in the navigation once it is [set up](#setting-up-learn).
+
+- **The list** shows each topic with how far it is to its target, the skill in focus, the question waiting for you and the last activity.
+- **New topic** asks for a title and, if you like, what you want from it. The tutor answers with its first questions, and draws the skill map in its first turns.
+- **The conversation** has a box at the bottom. Enter sends on a computer; on a phone the button sends. Your message is saved at once, and you can close the page: the answer is there when you come back. What you typed and did not send stays in that browser.
+- **Ask about this.** Select part of a reply and press the button that appears, beside the selection on a computer and above the box on a phone. The passage is added to your message as a quote.
+- **Not sent** means the message did not reach the tutor, and **Try again** sends it.
+- **It may not have arrived** means something broke while it was being sent, and Whetstone cannot tell whether the tutor has it. **Check again** looks for the message in T3 Code and sends nothing. If it is not there, it can still turn up later. **Send again** sends it once more, and the tutor then gets it twice if the first one did arrive. Whetstone never does that by itself.
+- **No answer** means the tutor had it and stopped; **Ask for the answer** sends a short new message.
+- **The skill map and the notes** are beside the conversation, and behind **Map** on a phone. The tutor writes them; the app only shows them.
+- **Fresh thread** starts the tutor again from its notes, for when a conversation has grown long. The old one stays above it to read.
+
+### Setting up Learn
+
+You need T3 Code on the machine that runs Whetstone, with a project whose folder holds your topics and whose `AGENTS.md` tells the tutor how to teach. Each topic is a folder with a `Progress.md` and a `Notes.md`, both kept by the tutor. `Progress.md` begins with this front matter:
+
+```yaml
+---
+topic: Reading tide tables
+status: active        # active, paused or done
+target: 4             # the level to reach, up to 5
+updated: 2026-03-02
+skills:
+  - name: Why there are two tides a day
+    level: 3
+  - name: Springs and neaps
+    level: 1
+current: Springs and neaps
+question: "Why is the highest tide a day or two after the full moon?"
+---
+```
+
+1. Make a folder for the socket that only you can open, for example `mkdir -m 700 -p ~/.local/share/whetstone-learn`. It must belong to the user the container runs as (`WS_UID`), and the socket's path must be at most 107 characters.
+2. Copy `cli/learn/bridge.env.example` out of the repository, make it readable by you only, and fill it in.
+3. Install the bridge as a service from `cli/learn/whetstone-learn.service.example`, and check that it says it is listening.
+4. Set `WS_LEARN_TOKEN` in `.env` to the same token. Add the two mounts and the two settings from `docker-compose.override.example.yml` to your override file, and run `docker compose up -d --build`.
+5. If a topic already has a thread in T3 Code, run `ww learn attach "Topic folder" THREAD_ID`. It copies the last 100 messages, without their times.
+
+Mount the folder of the socket, not the socket: the bridge makes a new one each time it starts. If the bridge, T3 Code or the folder is not there, the page says which. After an update of the repository, restart the bridge too.
 
 ## The coach
 
@@ -144,6 +186,7 @@ Added 2026-10-09. Train → Definition → word → **Choose languages** opens a
 - **Correlations with the check-in** are planned. Today the app stores check-ins and counts the days, but computes no correlations.
 - **Letter-fluency clusters are approximate:** words sharing the first two letters or the last three.
 - **Journal exercises are not drills yet.** A report's exercises are written for you to do on paper or aloud; nothing scores them, and its words reach practice only through the word inbox.
+- **Learn takes one message at a time**, and a question the tutor asks with buttons can only be answered in T3 Code. Nested lists in a reply are shown flat.
 - **Offline use:** the app shell is cached, but capture and scoring need the server.
 
 ## Games and follow-up practice

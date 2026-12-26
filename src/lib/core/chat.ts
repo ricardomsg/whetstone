@@ -145,6 +145,8 @@ const PAGES: [RegExp, string][] = [
 	[/^\/sessions/, 'Work sessions and resume notes (D1, D2)'],
 	[/^\/history\/[^/]+|^\/attempts\/[^/]+/, 'History: one attempt'],
 	[/^\/history|^\/attempts/, 'History'],
+	[/^\/learn\/[^/]+/, 'Learn: a topic, in conversation with the tutor'],
+	[/^\/learn/, 'Learn: the list of topics'],
 	[/^\/dashboard/, 'Progress'],
 	[/^\/benchmark/, 'Benchmark'],
 	[/^\/checkin/, 'Check-in (F1)'],

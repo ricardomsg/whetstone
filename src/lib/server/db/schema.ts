@@ -343,3 +343,36 @@ export const feedback = sqliteTable(
 	},
 	(t) => [index('feedback_route_status').on(t.route, t.status)]
 );
+
+// Learn: a topic is a folder of the learning folder, and at most one T3 Code thread at a time is its conversation.
+export const learnTopic = sqliteTable('learn_topic', {
+	folder: text('folder').primaryKey(),
+	title: text('title').notNull(),
+	threadId: text('thread_id'), // the thread the next message goes to; null until one is started or attached
+	createdAt: integer('created_at').notNull().$defaultFn(now)
+});
+
+// The app's own copy of the conversation, in order of id. It outlives the threads it was held in.
+export const learnMessage = sqliteTable(
+	'learn_message',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		key: text('key').notNull().unique(), // chosen by the browser: the same message posted again is the same row
+		folder: text('folder').notNull(),
+		role: text('role').$type<'user' | 'assistant'>().notNull(),
+		body: text('body').notNull(),
+		// user: sending -> sent (T3 Code has it) -> done (answered) or stopped (no answer came); failed: it did not reach T3 Code;
+		// uncertain: it may have. assistant: done.
+		state: text('state').$type<'sending' | 'sent' | 'done' | 'stopped' | 'failed' | 'uncertain'>().notNull(),
+		starts: integer('starts', { mode: 'boolean' }).notNull().default(false), // opens a new thread rather than going to the topic's
+		threadId: text('thread_id'),
+		runId: text('run_id'),
+		afterRun: text('after_run'), // the last run of the thread before it was handed over, "" for none: where a look for it begins
+		doubt: integer('doubt', { mode: 'boolean' }).notNull().default(false), // handed over at least once without learning that it did not arrive
+		again: integer('again').notNull().default(0), // times it was sent once more although T3 Code had taken it
+		problem: text('problem'),
+		createdAt: integer('created_at').notNull().$defaultFn(now),
+		at: integer('at') // when it was sent or arrived; null for a message copied from a thread, whose time is unknown
+	},
+	(t) => [index('learn_message_folder').on(t.folder, t.id)]
+);

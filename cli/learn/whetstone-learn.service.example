@@ -1,0 +1,16 @@
+# An example systemd user unit for the learn bridge. Replace every /path/to and save it in ~/.config/systemd/user/ as
+# whetstone-learn.service. Reload systemd's user units, then enable the unit and start it. Turn lingering on for your
+# account with loginctl, or the bridge stops when you log out.
+[Unit]
+Description=Whetstone learn bridge to T3 Code
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/path/to/node /path/to/whetstone/cli/learn/bridge.mjs /path/to/learn-bridge.env
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

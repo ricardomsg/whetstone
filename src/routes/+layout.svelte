@@ -13,14 +13,16 @@
 	import History from '@lucide/svelte/icons/history';
 	import ChartLine from '@lucide/svelte/icons/chart-line';
 	import Settings from '@lucide/svelte/icons/settings';
+	import GraduationCap from '@lucide/svelte/icons/graduation-cap';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import X from '@lucide/svelte/icons/x';
 	import Chat from '$lib/components/Chat.svelte';
 	import Brand from '$lib/components/Brand.svelte';
-	let { children } = $props();
-	const tabs = [
+	let { data, children } = $props();
+	const tabs = $derived([
 		{ h: '/', l: 'Home', i: House, group: 'Practice', m: ['/', '/today', '/checkin'] },
 		{ h: '/drills', l: 'Train', i: Layers, m: ['/drills', '/x/', '/benchmark'] },
+		...(data.learn ? [{ h: '/learn', l: 'Learn', i: GraduationCap, m: ['/learn'] }] : []),
 		{ h: '/words', l: 'Words', i: Book, group: 'Library', m: ['/words', '/tot', '/capture/word', '/capture/tot', '/capture/missed'] },
 		{ h: '/threads', l: 'Conversations', i: Messages, m: ['/threads', '/capture/recap'] },
 		{ h: '/sessions', l: 'Sessions', i: Folder, m: ['/sessions'] },
@@ -28,11 +30,12 @@
 		{ h: '/history', l: 'History', i: History, group: 'Review', m: ['/history', '/attempts'] },
 		{ h: '/dashboard', l: 'Progress', i: ChartLine, m: ['/dashboard'] },
 		{ h: '/settings', l: 'Settings', i: Settings, m: ['/settings'] }
-	];
+	] as { h: string; l: string; i: typeof House; group?: string; m: string[] }[]);
+	const kept = $derived(tabs.findIndex((t) => t.h === '/words') + 1); // the destinations a phone's bottom bar shows; More has the rest
 	const route = $derived(page.route.id ?? '');
 	const active = $derived(tabs.find((t) => t.m.some((m) => m === '/' ? route === m : route.startsWith(m))));
 	const bare = $derived(route === '/login');
-	const wide = $derived(['/', '/today', '/drills', '/journal', '/history', '/dashboard', '/settings', '/sessions', '/words'].includes(route));
+	const wide = $derived(['/', '/today', '/drills', '/journal', '/history', '/dashboard', '/settings', '/sessions', '/words', '/learn', '/learn/[topic]'].includes(route));
 	let more = $state<HTMLDialogElement>();
 	afterNavigate(() => more?.close());
 	function shortcut(event: KeyboardEvent) {
@@ -45,7 +48,7 @@
 
 <svelte:window onkeydown={shortcut} />
 
-{#snippet item(t: typeof tabs[number])}
+{#snippet item(t: (typeof tabs)[number])}
 	<a href={t.h} class="destination" aria-current={active === t ? 'page' : undefined}><t.i size={19} />{t.l}</a>
 {/snippet}
 
@@ -61,14 +64,14 @@
 		<a class="brand" href="/" aria-label="Whetstone home"><Brand /></a>
 		{#each tabs as t, i}
 			{#if t.group}<span class="eyebrow">{t.group}</span>{/if}
-			<div class:extra={i >= 3} class:settings={t.h === '/settings'}>{@render item(t)}</div>
+			<div class:extra={i >= kept} class:settings={t.h === '/settings'}>{@render item(t)}</div>
 		{/each}
 		<Chat />
-		<button class="destination more" class:selected={active && tabs.indexOf(active) >= 3} onclick={() => more?.showModal()} aria-haspopup="dialog"><Ellipsis size={21} />More</button>
+		<button class="destination more" class:selected={active && tabs.indexOf(active) >= kept} onclick={() => more?.showModal()} aria-haspopup="dialog"><Ellipsis size={21} />More</button>
 	</nav>
 	<dialog bind:this={more} aria-label="More destinations">
 		<div class="row"><h2 class="spacer">More</h2><button class="ghost" aria-label="Close menu" onclick={() => more?.close()}><X size={20} /></button></div>
-		{#each tabs.slice(3) as t}{@render item(t)}{/each}
+		{#each tabs.slice(kept) as t}{@render item(t)}{/each}
 	</dialog>
 	<div class="workspace">
 		<main id="workspace" class:wide class:drill={route.startsWith('/x/')} tabindex="-1">{@render children()}</main>
@@ -105,7 +108,7 @@
 	@media (max-width: 860px) {
 		header { display: flex; align-items: center; justify-content: space-between; padding: 6px var(--gutter); background: var(--rail-bg); border-bottom: 1px solid var(--line-soft); }
 		header .btn { padding: 8px; width: 44px; margin-right: -10px; }
-		nav { inset: auto 0 0; width: 100%; padding: 0 0 env(safe-area-inset-bottom); display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; border: 0; border-top: 1px solid var(--line); background: var(--panel); }
+		nav { inset: auto 0 0; width: 100%; padding: 0 0 env(safe-area-inset-bottom); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; border: 0; border-top: 1px solid var(--line); background: var(--panel); }
 		nav .destination { flex-direction: column; justify-content: center; gap: 4px; background: none; font-size: .72rem; height: var(--tabbar-h); line-height: 1.3; border: 0; border-radius: 0; padding: 0; }
 		nav .destination[aria-current], .selected { box-shadow: inset 0 2px var(--accent); }
 		nav .eyebrow, nav .extra, nav .brand { display: none; }

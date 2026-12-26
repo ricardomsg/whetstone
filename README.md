@@ -13,12 +13,13 @@ Scores are computed in code wherever possible. Where judgment is needed, an opti
 - **Progress:** per-skill Glicko-2 ratings, a daily plan, a repeatable benchmark, full history, and JSON, CSV and database export.
 - **Optional journal:** write in a folder of Markdown files and ask for reports and wording help.
 - **A coach you can talk to:** a chat on every page with the coach that reviews your day. Ask why something was scored or set as it was, and say what you want. The coach is an agent with a folder of its own: it reads your journal, keeps notes about you as a teacher would, in Markdown files you can read and edit, follows an `AGENTS.md` you can change, and files what needs a change to the app for a coding session. It needs Anthropic as the provider.
+- **Optional tutor:** pick a topic and learn it by talking it through with a tutor that runs in T3 Code on the same machine, with a skill map and notes beside the conversation.
 
 The [usage guide](docs/usage.md) covers each activity, the [design](docs/design.md) explains the architecture and evidence, and [scoring](docs/scoring.md) gives every formula.
 
 ## Privacy
 
-Whetstone keeps its data in one SQLite file on your machine, and **no AI provider is enabled by default**. With `WS_LLM_PROVIDER=none`, nothing is sent to a model. Activities that need a judge tell you when one is unavailable. A Word Rush round that cannot be checked is kept as practice and never affects a score, rating or benchmark.
+Whetstone keeps its data in one SQLite file on your machine, and **no AI provider is enabled by default**. With `WS_LLM_PROVIDER=none` and Learn not set up, nothing is sent to a model. Learn does not use the provider: what you write there goes to a thread in T3 Code, which runs it on the model you set for its bridge. Activities that need a judge tell you when one is unavailable. A Word Rush round that cannot be checked is kept as practice and never affects a score, rating or benchmark.
 
 If you choose a provider, every feature switched on in Settings can send your text to it. All are on by default, including conversation recaps, work notes and, if you configure them, journal entries and Claude Code session titles, project paths and transcript tails. Each feature has its own switch, and Settings says what it sends. Transcript and note text is not redacted, so avoid names and confidential material unless your provider's terms suit it.
 
@@ -97,6 +98,8 @@ Without the lexicon the app still runs, but frequency-based features have less d
 | `WS_CLAUDE_PROJECTS_DIR` | Optional Claude Code transcripts folder |
 | `WS_JOURNAL_DIR`, `WS_JOURNAL_LINK_PREFIX` | Optional journal folder, and its path inside an Obsidian vault |
 | `WS_OWN_WORDS_DIR` | Optional folder of your own words, written by the coach's collector |
+| `WS_LEARN_URL`, `WS_LEARN_TOKEN` | Learn: the address of the learn bridge on the host, `unix:/path/to/bridge.sock` or `http://127.0.0.1:port`, and the token it shares with the app. Learn is off when these and the next are unset |
+| `WS_LEARN_DIR` | Learn: the folder the tutor keeps its topics in. The app only reads it |
 | `WS_FEEDBACK_WEBHOOK` | Optional address the chat calls, with item ids and an optional model only, to start a coding session on feedback. Treat it as a secret |
 | `WS_APP_DIR` | Where a coach session reads the app's `docs/` and `src/` from. Defaults to the working directory: the repository in development, `/app` in Docker |
 
@@ -108,6 +111,7 @@ Copy `docker-compose.override.example.yml` to `docker-compose.override.yml`, kee
 - **Coach.** With `WS_OWN_WORDS_DIR` set as well as the journal folder, and Anthropic as the provider, a nightly review sends text you wrote that day to the provider without asking, and chooses the next session. The review and the chat are sessions of an agent (the Claude Agent SDK, which adds about 500 MB to the image) that starts in `Whetstone/Coach/` of the journal folder and can open any file under `WS_JOURNAL_DIR`, so mount there only what the coach may read. See [the coach](docs/usage.md#the-coach).
 - **Sessions on feedback.** The [chat](docs/usage.md#the-chat) files remarks about the app in a queue. Any tool that starts a coding agent from an HTTP call can pick them up: set `WS_FEEDBACK_WEBHOOK` to its address. Whetstone posts `{"source": "whetstone-feedback", "ids": [...]}` there and nothing else, plus `"model": {"provider", "id"}` when the owner named one. The agent reads the items with `ww feedback` and closes each with `ww feedback done`. It can report the models it may run on with `ww models set`, which takes T3 Code's `orchestrator_capabilities` answer, so the coach knows which can be named.
 - **Journal.** `WS_JOURNAL_DIR` points at a folder holding `Journal/<yyyy>/<yy.mm>/<yyyy-mm-dd>.md`, optionally voice journals in `Journal/Voice Journals/` or `Journal/Voice Journal/<yyyy>/<yy.mm>/`, and a `Whetstone/` folder for reports. Whetstone edits entries in place and refuses to overwrite a file changed elsewhere. Reports and wording help send text to the provider only when you ask.
+- **Learn.** The tutor is a thread in T3 Code, whose command runs on the host and not in the container. A small bridge on the host, `cli/learn/bridge.mjs`, starts threads in one T3 Code project, sends messages to them and reads them, and does nothing else. The container reaches it through a socket in a mounted folder, so nothing listens on the network. [Setting up Learn](docs/usage.md#setting-up-learn) has the steps.
 
 ## The `ww` command
 
@@ -125,6 +129,8 @@ ww feedback show f_ab12                  # one item, with the page and attempts 
 ww feedback done f_ab12 "what was done"  # close it; the chat shows the outcome
 ww models                                # the models a coding session can run on, as last reported
 ww models set caps.json                  # report them from T3 Code's orchestrator_capabilities answer
+ww learn                                 # the topics in Learn
+ww learn attach "Tides" THREAD_ID        # give a topic a thread that already exists in T3 Code
 ```
 
 ## Backup and restore

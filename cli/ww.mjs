@@ -26,6 +26,8 @@ const HELP = `ww — Whetstone CLI
   ww feedback drop ID ["why"]           Close it without doing it.
   ww models                   The models a coding session can run on, as last reported.
   ww models set FILE          Report them: a file holding T3 Code's orchestrator_capabilities answer.
+  ww learn                    The topics in Learn.
+  ww learn attach "TOPIC" THREAD   Give a topic, named by its folder, a thread that already exists in T3 Code.
 
 Config: WS_URL, WS_API_TOKEN (env or ${cfgPath}).`;
 
@@ -167,6 +169,19 @@ switch (cmd) {
 			if (!r.models.length) console.log('None reported yet.');
 			else for (const m of r.models) console.log(`${m.provider.padEnd(14)}  ${m.id.padEnd(24)}  ${m.label}`);
 			if (r.at) console.log(`\nReported ${new Date(r.at).toISOString().slice(0, 16).replace('T', ' ')} UTC.`);
+		}
+		break;
+	}
+	case 'learn': {
+		const [sub, topic, thread] = pos;
+		if (sub === 'attach') {
+			if (!topic || !thread) (console.error('Usage: ww learn attach "TOPIC" THREAD'), process.exit(2));
+			const r = await api('POST', '/api/learn', { action: 'attach', topic, thread });
+			console.log(`${r.folder} now goes on in "${r.thread}". Messages copied: ${r.copied}.\n${URL_}/learn/${encodeURIComponent(r.folder)}`);
+		} else {
+			const r = await api('GET', '/api/learn');
+			for (const p of [r.on ? '' : 'Learn is not set up.', r.problem, r.blocked]) if (p) console.error(p);
+			for (const t of r.topics) console.log(`${t.folder.padEnd(40)}  ${t.reached == null ? '  – ' : `${String(t.reached).padStart(3)}%`}  ${t.attached ? '' : 'no thread'}`.trimEnd());
 		}
 		break;
 	}

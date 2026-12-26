@@ -51,6 +51,9 @@ flowchart LR
     end
     CC["Claude Code transcripts (optional, read-only)"]
     J["Journal folder (optional)"]
+    BR["Learn bridge (optional)"]
+    T3["T3 Code: the tutor's threads"]
+    L["Learning folder (optional, read-only)"]
   end
   LLM["Model provider (optional)"]
   PWA --> PROXY --> UI
@@ -60,6 +63,8 @@ flowchart LR
   CORE -.-> JUDGE -.-> LLM
   CORE -.-> CC
   CORE -.-> J
+  CORE -.->|socket| BR --> T3 --> L
+  CORE -.-> L
 ```
 
 - **SvelteKit.** It ships little JavaScript, its form actions keep most screens working without client state, and it has a built-in service worker for the PWA. Timers and the hint ladder still need client code, which Svelte handles well.
@@ -98,6 +103,8 @@ Most tables have an `id` and a creation time. JSON columns hold what varies by e
 | `llm_usage` | Cost accounting | date, feature, provider, model, tokens in and out, cost |
 | `chat_message` | The chat | role (user, assistant, note), text, state (pending, done, failed), the page it was said on, the feedback it filed, the files of notes it changed |
 | `feedback` | What the chat filed for work on the app | route (code; coach on rows from before the coach kept notes), title, text, the page and attempts it is about, status (open, started, done, dropped), what was done |
+| `learn_topic` | A topic in Learn | folder name (key), title, the T3 Code thread its next message goes to |
+| `learn_message` | The app's copy of a topic's conversation, in order of id | the browser's key (unique), folder, role, text, state (sending, sent, done, stopped, failed, uncertain), whether it opens a thread, thread and run id, the run it came after, whether it may have arrived, what went wrong |
 
 ## Scoring, judging and adapting
 
@@ -123,7 +130,7 @@ whetstone/
   content/prompts/             fluency prompt pools, both languages
   src/
     routes/                    home, today, train (/drills), drills (/x/[exercise]), capture, tot, words,
-                               sessions, history, dashboard, benchmark, checkin, settings, login, api
+                               learn, sessions, history, dashboard, benchmark, checkin, settings, login, api
     lib/components/            drill header, score bar, hint ladder parts, feedback card, charts, sparkline
     lib/content/               guidance texts and exercise metadata (names, skills, icons)
     lib/core/                  pure, tested logic: text matching, scoring, FSRS mapping, Glicko-2,
@@ -134,11 +141,13 @@ whetstone/
     lib/server/llm/            provider adapters: DeepSeek, Anthropic, Ollama
     lib/server/claude-code/    transcript reader (read-only)
     lib/server/journal/        journal storage and coach
+    lib/server/learn/          Learn: the conversation, the bridge's client, the tutor's files (read-only)
     lib/server/coach/          the coach: its sessions, its folder and notes on disk, its lookups, the nightly review
     lib/server/chat/           the chat: one coach session per message, context, filing
     lib/server/                services, planner, benchmark, analytics, history, feedback, settings, auth
     service-worker.ts
-  cli/ww.mjs                   ww note, ww resume, ww tot, ww word, ww sessions, ww feedback
+  cli/ww.mjs                   ww note, ww resume, ww tot, ww word, ww sessions, ww feedback, ww learn
+  cli/learn/                   the learn bridge, which runs on the host, with example settings and unit
   seed/                        items, prompts, the generator scripts and the loader
   tests/                       scoring, rating, grade mapping, rotation, rubric files
   Dockerfile, docker-compose.yml, docker-compose.override.example.yml
@@ -146,7 +155,7 @@ whetstone/
 
 ## Navigation and appearance
 
-The desktop sidebar groups practice, saved material and review. On narrow screens the bottom bar keeps Home, Train, Words and Coach visible. More opens the remaining destinations in a modal sheet. Login has no application navigation.
+The desktop sidebar groups practice, saved material and review. On narrow screens the bottom bar keeps Home, Train, Words and Coach visible, and Learn after Train where it is set up. More opens the remaining destinations in a modal sheet. Login has no application navigation.
 
 The browser chooses a light or dark palette through CSS `color-scheme`. A script before the first stylesheet applies a saved Light or Dark preference from `ws-theme` in local storage. System leaves the choice to the browser. The colour pairs also drive the charts. A line break in a trend indicates missing data, and the table gives the underlying values.
 
@@ -272,3 +281,22 @@ An optional feature, enabled with `WS_JOURNAL_DIR`. You write your journal in Wh
 - **A change made elsewhere is never overwritten.** Each save sends the hash of the version the editor started from; if another app changed the file since, the save is refused and you choose between the two versions.
 - **Reports run only on request**, on the entries you name in a sentence or pick by hand, with what you want looked at, which the model answers first. A sentence is turned into date ranges by a quick model call that sees only the request, today's date and the journal's first and last day; code then picks the entries. Code computes the numbers (vocabulary range as MTLD, sentence length, sentence openers, fillers per 1,000 words, repeated words, words used far more than in the whole written journal, missing apostrophes, share of less common words) and the model uses them as evidence. A voice journal contributes only its raw transcript, never the AI summary above it. The model is the grading role, with reasoning.
 - **Wording help** sends the selected words, the sentence around them and what you say you mean; it never sees the rest of the entry. A suggestion goes into the entry only when you tap it, and a single word can go to the vocabulary inbox from there or from a report.
+
+## Learn
+
+The owner learns a topic by talking with a tutor. The tutor is not a model call of this app. It is a thread in T3 Code on the same machine, one per topic, in a project of its own whose instructions say how to teach. It keeps two files per topic, `Progress.md` and `Notes.md`, in a learning folder. The app shows the conversation and those files, and writes neither.
+
+- **The bridge.** T3 Code's command runs on the host and the app runs in a container, so `cli/learn/bridge.mjs` stands between them. It has four calls: start a thread, send a message, read a thread, list the threads made since a moment. The project, the provider, the model and the command come from its own settings, never from a request. It starts the command directly, without a shell, and passes the text on stdin. Before any use of a thread it reads which project the thread is in, and refuses every project but its own. The bearer token is compared in constant time, and a body over 128 KB is refused.
+- **A socket, not a port.** The bridge listens on a Unix socket in a folder that is mounted into the container. A socket is a file, so it has no address on the local network, needs no firewall rule, and opens only to its own user (mode 600). A port would have to listen on the Docker network's address, which needs a firewall rule on many hosts and depends on it staying right. For an app outside a container the bridge also accepts a loopback address, and refuses any other. The app does the same with `WS_LEARN_URL`, because the token and the conversation travel unencrypted.
+- **A message is saved, then sent.** The row is written before the bridge is called, and the page does not wait. The tutor works in T3 Code whether or not a page is open, so nothing in the app has to stay running for the answer. A page that is open asks every few seconds, and the app then reads the thread and copies what is new. What was said in T3 Code itself is copied the same way.
+- **What is certain about sending.** The browser gives a message a key as it is typed, stores the key with the draft, and posts both. The same words posted twice, after a lost answer or from a second tab, are one row, and the server refuses a message without a key. That covers the way from the browser to the app. From there on nothing can promise that a message arrives exactly once: T3 Code's command takes no key and gives messages no id. While it runs, the bridge does remember the messages it handed over, by key.
+- **Failed or uncertain.** The bridge marks an error as undelivered only when T3 Code cannot have the message: the command was not there, no server was running, the thread was gone. Then the message is `failed`, and Try again is safe. After a timeout, a broken connection, a restart in the middle or any failure the bridge does not recognise, it is `uncertain`. It then stays uncertain until it is found or the owner sends it again. The app never sends it again by itself.
+- **Check again only looks.** It searches the thread, up to 1,000 messages back, for the exact words in a run the app does not know, after the run the thread ended with before the message was sent. For a message that opens a thread it goes through the project's threads made since, and takes one only if it was opened with those words, never for its title. Opening the page does the same with the last 40 messages. Finding nothing proves nothing, since the message can still turn up, so the state does not change. **Send again** is a separate button with a warning, because the tutor can then get the message twice.
+- **An answer that never shows.** A message that T3 Code accepted is waited for by its run. If the run is not at work and not among the last messages a minute after it was sent, the app looks further back, and calls the message uncertain when the run is nowhere, so the topic is not blocked.
+- **Fixed sentences.** The bridge answers with codes, and the app has a sentence for each. What the T3 Code command prints, or why it says a run failed, is matched against known patterns and then dropped, because it can hold paths and message text, and the app's rows are exported.
+- **One message at a time.** T3 Code would queue a second one, but an answer could then not be matched to its question at a glance. The draft can be written meanwhile.
+- **A turn that ends without an answer** had received its message, so it is not sent again. The page offers a new message that asks for the answer.
+- **A fresh thread** opens with a message that names the topic's folder and asks the tutor to read its files. The topic moves to it only once it exists. The old messages stay, with a line where the new thread begins.
+- **Rendering.** Replies and notes go through `renderMarkdown()` in its rich form, which adds fenced code, web links and powers. It escapes everything first and turns only `http` and `https` addresses into links.
+- **The front matter** of `Progress.md` is written by the tutor, so `parseProgress()` accepts what is missing where it can and otherwise returns a sentence for the page. Progress is the sum of the levels, each counted up to the target, divided by the target times the number of skills.
+- **The switch in Settings** (`learn`) stops sending. It is listed there because the text reaches a model, although the call does not go through `judge()` and the provider setting does not apply to it. T3 Code runs the model and accounts for it, so there is no row in the usage table.
