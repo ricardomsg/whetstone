@@ -50,6 +50,11 @@
 	--mono: ui-monospace, 'SF Mono', Menlo, monospace;
 	--tabbar-h: 0px;
 }
+/* The build compiles light-dark() into variables it sets beside each
+   color-scheme rule, so a chosen theme has to be a rule here: an inline
+   color-scheme style changes none of the colours. */
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
 @media (max-width: 860px) {
 	:root { --rail: 0px; --gutter: clamp(16px, 5vw, 32px); --gap: 14px; --tabbar-h: 61px; }
 }

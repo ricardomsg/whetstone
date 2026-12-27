@@ -11,11 +11,12 @@
 	let selected = $state('system');
 	let temporary = $state(false);
 	onMount(() => {
-		selected = document.documentElement.style.colorScheme || 'system';
+		selected = document.documentElement.dataset.theme || 'system';
 	});
 	function choose(id: string) {
 		selected = id;
-		document.documentElement.style.colorScheme = id === 'system' ? '' : id;
+		if (id === 'system') delete document.documentElement.dataset.theme;
+		else document.documentElement.dataset.theme = id;
 		try {
 			localStorage.setItem('ws-theme', id);
 			temporary = false;

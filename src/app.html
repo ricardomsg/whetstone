@@ -8,7 +8,7 @@
 			// Set the scheme before the first stylesheet or body can paint.
 			try {
 				const theme = localStorage.getItem('ws-theme');
-				if (theme === 'light' || theme === 'dark') document.documentElement.style.colorScheme = theme;
+				if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
 			} catch {}
 		</script>
 		<link rel="manifest" href="/manifest.webmanifest" />
