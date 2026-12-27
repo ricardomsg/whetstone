@@ -103,7 +103,7 @@ export function renderMarkdown(md: string, link: (target: string) => string | nu
 		if (/^\|.*\|\s*$/.test(l)) {
 			const rows: string[][] = [];
 			while (i < lines.length && /^\|.*\|\s*$/.test(lines[i])) {
-				const cells = lines[i++].trim().slice(1, -1).split('|').map((c) => c.trim());
+				const cells = lines[i++].trim().slice(1, -1).split(/(?<=(?<!\\)(?:\\\\)*)\|/).map((c) => c.trim().replace(/\\\|/g, '|')); // \| is a bar inside a cell
 				if (!cells.every((c) => /^:?-{3,}:?$/.test(c))) rows.push(cells);
 			}
 			const [head, ...body] = rows;

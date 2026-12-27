@@ -214,7 +214,16 @@
 			{#if p.question}<div class="eyebrow">Open question</div><p class="small">{p.question}</p>{/if}
 		</section>
 	{:else if !v.problem}<p class="small muted">The tutor draws the skill map in its first turns.</p>{/if}
-	{#if v.notesHtml}<section><h2>Notes</h2><div class="md small">{@html v.notesHtml}</div></section>{/if}
+	{#if v.standingHtml}
+		<section><h2>Where you are</h2><details><summary class="small">Where you started, what you showed, what was hard</summary><div class="md small">{@html v.standingHtml}</div></details></section>
+	{/if}
+	{#if v.notes.length}
+		<section>
+			<h2>Notes</h2>
+			{#if v.notes.length === 1}<div class="md small">{@html v.notes[0].html}</div>
+			{:else}{#each v.notes as n (n.name)}<details><summary class="small">{n.title}</summary><div class="md small">{@html n.html}</div></details>{/each}{/if}
+		</section>
+	{/if}
 	<section class="thread">
 		<button onclick={fresh} disabled={busy || !!v.blocked}><Refresh size={16} /> {v.attached ? 'Fresh thread' : 'Start the conversation'}</button>
 		<p class="tiny faint">{v.attached ? 'For when the conversation has grown long. The tutor starts again from its notes.' : 'The tutor reads its notes on this topic and carries on from the open question.'}</p>
@@ -311,6 +320,10 @@
 	.steps i.goal { background: var(--panel-3); }
 	.steps i.on { background: var(--accent); }
 	.thread button { width: 100%; }
+	details { border-top: 1px solid var(--line-soft); }
+	details:last-child { border-bottom: 1px solid var(--line-soft); }
+	summary { padding: 11px 0; font-weight: 550; }
+	details .md { padding: 2px 0 14px; }
 
 	.talk { position: relative; display: flex; flex-direction: column; gap: 22px; padding: 24px 0 28px; min-height: 40vh; }
 	.me, .them { scroll-margin-top: 84px; }

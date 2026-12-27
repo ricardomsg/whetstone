@@ -131,6 +131,7 @@ ww models                                # the models a coding session can run o
 ww models set caps.json                  # report them from T3 Code's orchestrator_capabilities answer
 ww learn                                 # the topics in Learn
 ww learn attach "Tides" THREAD_ID        # give a topic a thread that already exists in T3 Code
+ww learn save ~/learning                 # add what was said to the pages in each topic's Conversations folder
 ```
 
 ## Backup and restore

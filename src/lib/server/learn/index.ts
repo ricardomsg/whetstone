@@ -408,7 +408,23 @@ export async function syncWaiting() {
 const rich = (md: string) => renderMarkdown(md, () => null, true);
 const stateOf = (rows: Pick<Message, 'state'>[]) => (rows.some((m) => m.state === 'sent' || m.state === 'sending') ? 'waiting' : rows.some((m) => m.state === 'failed') ? 'unsent' : rows.some((m) => m.state === 'uncertain') ? 'unsure' : 'idle');
 
-/** One topic: the conversation, its skill map and its notes. */
+/** What was said in a topic, for the record "ww learn save" keeps. Only what is settled: a message still on its way, or not certain to have arrived, comes once it is. */
+export function asText(folder: string) {
+	const topic = findTopic(folder);
+	return {
+		folder: topic.folder,
+		title: readTopic(topic.folder).progress?.topic || topic.title,
+		you: env.displayName || 'Me',
+		timeZone: env.timezone,
+		messages: messages(topic.folder)
+			.filter((m) => m.state === 'done' || m.state === 'stopped')
+			.map((m) => ({ key: m.key, role: m.role, text: m.body, at: m.at ?? m.createdAt, exact: m.at !== null }))
+	};
+}
+
+const page = (md: string | null) => md?.replace(/^(\s*---\r?\n[\s\S]*?\n---[ \t]*(\r?\n|$))?\s*(# .*(\n|$))?/, '').trim() || null;
+
+/** One topic: the conversation, its skill map, where the owner stands and the notes. */
 export function view(folder: string) {
 	const topic = findTopic(folder);
 	recover(topic.folder);
@@ -423,8 +439,9 @@ export function view(folder: string) {
 		blocked: cannotSend(),
 		problem: files.problem,
 		progress: files.progress && { ...files.progress, reached: reached(files.progress) },
-		// the page shows the title itself
-		notesHtml: files.notes?.trim() ? rich(files.notes.replace(/^(\s*---\n[\s\S]*?\n---\n)?\s*# .*\n/, '')) : null,
+		// without the front matter and the title, which the page shows itself
+		standingHtml: page(files.standing) && rich(page(files.standing)!),
+		notes: files.notes.filter((n) => page(n.text)).map((n) => ({ name: n.name, title: n.name.replace(/^\d+[ .)-]+/, '') || n.name, html: rich(page(n.text)!) })),
 		messages: rows.map((m) => {
 			const opens = m.starts || (!!m.threadId && !!thread && m.threadId !== thread);
 			thread = m.threadId ?? thread;

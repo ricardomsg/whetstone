@@ -1,13 +1,14 @@
 import { json, error } from '@sveltejs/kit';
-import { attach, check, fresh, newTopic, overview, resend, retry, say, sync, syncWaiting, view } from '$lib/server/learn';
+import { asText, attach, check, fresh, newTopic, overview, resend, retry, say, sync, syncWaiting, view } from '$lib/server/learn';
 
-/** With ?topic=, one topic after fetching what is new in its thread; without, the list of topics. */
+/** With ?topic=, one topic after fetching what is new in its thread, or with &as=text the words said in it so far; without, the list of topics. */
 export const GET = async ({ url }) => {
 	const topic = url.searchParams.get('topic');
 	if (topic === null) {
 		await syncWaiting();
 		return json(overview());
 	}
+	if (url.searchParams.get('as') === 'text') return json(asText(topic));
 	view(topic); // refuses a topic that does not exist before anything is fetched
 	const notice = await sync(topic);
 	return json({ ...view(topic), notice });

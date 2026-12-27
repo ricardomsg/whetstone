@@ -42,12 +42,12 @@ Pick a topic and learn it by talking with a tutor that asks more than it tells. 
 - **Not sent** means the message did not reach the tutor, and **Try again** sends it.
 - **It may not have arrived** means something broke while it was being sent, and Whetstone cannot tell whether the tutor has it. **Check again** looks for the message in T3 Code and sends nothing. If it is not there, it can still turn up later. **Send again** sends it once more, and the tutor then gets it twice if the first one did arrive. Whetstone never does that by itself.
 - **No answer** means the tutor had it and stopped; **Ask for the answer** sends a short new message.
-- **The skill map and the notes** are beside the conversation, and behind **Map** on a phone. The tutor writes them; the app only shows them.
+- **The skill map, where you are and the notes** are beside the conversation, and behind **Map** on a phone. **Where you are** opens what the tutor wrote under the front matter of `Progress.md`: where you started, what you showed, what was hard. The tutor writes them; the app only shows them.
 - **Fresh thread** starts the tutor again from its notes, for when a conversation has grown long. The old one stays above it to read.
 
 ### Setting up Learn
 
-You need T3 Code on the machine that runs Whetstone, with a project whose folder holds your topics and whose `AGENTS.md` tells the tutor how to teach. Each topic is a folder with a `Progress.md` and a `Notes.md`, both kept by the tutor. `Progress.md` begins with this front matter:
+You need T3 Code on the machine that runs Whetstone, with a project whose folder holds your topics and whose `AGENTS.md` tells the tutor how to teach. Each topic is a folder with a `Progress.md` and notes, kept by the tutor. Notes are one `Notes.md`, or a page for each idea in a folder `Notes`, shown in order of name (`1 Tides and the Moon.md`, `2 Springs and neaps.md`). `Progress.md` begins with this front matter:
 
 ```yaml
 ---
@@ -70,6 +70,8 @@ question: "Why is the highest tide a day or two after the full moon?"
 3. Install the bridge as a service from `cli/learn/whetstone-learn.service.example`, and check that it says it is listening.
 4. Set `WS_LEARN_TOKEN` in `.env` to the same token. Add the two mounts and the two settings from `docker-compose.override.example.yml` to your override file, and run `docker compose up -d --build`.
 5. If a topic already has a thread in T3 Code, run `ww learn attach "Topic folder" THREAD_ID`. It copies the last 100 messages, without their times.
+
+6. To keep the conversations as pages beside the notes, run `ww learn save /path/to/learning` on the host from a timer, every ten minutes for example. It adds each message, word for word, to `<topic>/Conversations/<date> <topic>.md`. It never changes or removes what is on a page, so you can write on them. A message that is on its way or not certain to have arrived is added once it is settled.
 
 Mount the folder of the socket, not the socket: the bridge makes a new one each time it starts. If the bridge, T3 Code or the folder is not there, the page says which. After an update of the repository, restart the bridge too.
 

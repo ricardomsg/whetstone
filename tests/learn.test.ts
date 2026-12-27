@@ -1,5 +1,5 @@
 // Every topic, note and conversation here is invented. T3 Code is played by tests/fake-t3.mjs, behind the real bridge.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { eq } from 'drizzle-orm';
@@ -9,12 +9,14 @@ import { arrivedIn, carryOnMessage, draftOf, folderFor, isFolder, parseProgress,
 import { renderMarkdown } from '../src/lib/core/markdown';
 import { env } from '../src/lib/server/env';
 import { db, schema } from '../src/lib/server/db';
-import { attach, check, fresh, handed, listTopics, newTopic, overview, resend, retry, say, sync, view } from '../src/lib/server/learn';
+import { asText, attach, check, fresh, handed, listTopics, newTopic, overview, resend, retry, say, sync, view } from '../src/lib/server/learn';
 import { getSettings, saveSettings } from '../src/lib/server/settings';
 import { GET as api, POST as postApi } from '../src/routes/api/learn/+server';
 
 // a plain script without types, so the type checker is kept out of it
 const { createBridge, listen, readConfig, resolveCli } = (await import(/* @vite-ignore */ resolve('cli/learn/bridge.mjs'))) as any;
+
+const { saveTopic } = (await import(/* @vite-ignore */ resolve('cli/learn/transcripts.mjs'))) as any;
 
 const PROGRESS = `---
 topic: Sourdough bread
@@ -119,6 +121,12 @@ describe('a reply', () => {
 		expect(html('See https://example.org/a.')).toContain('>https://example.org/a</a>.');
 		expect(html('4*3*2 is 24, *really*')).toBe('<p>4*3*2 is 24, <em>really</em></p>');
 		expect(html('> [!note] Remember\n\n---')).toBe('<blockquote>Remember</blockquote>\n<hr>');
+	});
+
+	it('keeps a bar that is escaped inside a table cell, as in a link with a label', () => {
+		expect(renderMarkdown('| When |\n|---|\n| [[Page#Me · 10:00\\|1 July]] |', () => null, true)).toContain('<tbody><tr><td>1 July</td></tr></tbody>');
+		// two are a backslash and then the end of the cell
+		expect(renderMarkdown('| a | b |\n|---|---|\n| c\\\\| d |', () => null, true).match(/<td>/g)).toHaveLength(2);
 	});
 
 	it('lets nothing in it become markup or a script', () => {
@@ -288,8 +296,22 @@ describe('a topic', () => {
 		mkdirSync(join(dir, 'Not a topic'));
 		symlinkSync(join(dir, 'Sourdough'), join(dir, 'Linked'));
 		expect(listTopics()).toMatchObject([{ folder: 'Sourdough', title: 'Sourdough bread', reached: 63, target: 4, current: 'Reading the dough', question: 'The dough doubled in two hours: what does that tell you?', attached: false, state: 'idle' }]);
-		expect(view('Sourdough')).toMatchObject({ title: 'Sourdough bread', attached: false, waiting: false, problem: null, notesHtml: '<p>Warm dough rises <strong>faster</strong>.</p>' });
+		expect(view('Sourdough')).toMatchObject({ title: 'Sourdough bread', attached: false, waiting: false, problem: null, notes: [{ name: 'Notes', title: 'Notes', html: '<p>Warm dough rises <strong>faster</strong>.</p>' }], standingHtml: '<blockquote>AI-written</blockquote>' });
 		expect(calls()).toEqual([]);
+	});
+
+	it('shows each page of its notes, in order, and follows no link among them', () => {
+		const pages = join(dir, 'Sourdough/Notes');
+		mkdirSync(pages);
+		for (const [name, text] of [['10 Baking.md', '# Baking\n\nHot.'], ['2 The starter.md', '# The starter\n\nFlour and water.'], ['3 Empty.md', '# Nothing yet\n'], ['.hidden.md', 'x'], ['picture.png', 'x']]) writeFileSync(join(pages, name), text);
+		writeFileSync(join(root, 'secret.md'), 'outside');
+		symlinkSync(join(root, 'secret.md'), join(pages, '4 Linked.md'));
+		expect(view('Sourdough').notes.map((n) => [n.title, n.html])).toEqual([['Notes', expect.any(String)], ['The starter', '<p>Flour and water.</p>'], ['Baking', '<p>Hot.</p>']]);
+		rmSync(pages, { recursive: true });
+		mkdirSync(join(root, 'elsewhere'));
+		writeFileSync(join(root, 'elsewhere/1 Outside.md'), 'outside');
+		symlinkSync(join(root, 'elsewhere'), pages);
+		expect(view('Sourdough').notes.map((n) => n.title)).toEqual(['Notes']);
 	});
 
 	it('begins with what the owner wants, and the answer arrives later', async () => {
@@ -647,6 +669,60 @@ describe('threads', () => {
 	});
 });
 
+describe('the record of a conversation', () => {
+	const said = (key: string, role: string, text: string, at: string, exact = true) => ({ key, role, text, at: Date.parse(at), exact });
+	const talk = (messages: object[]) => ({ folder: 'Sourdough', title: 'Sourdough bread', you: 'Me', timeZone: 'Europe/Lisbon', messages });
+	const at = (name: string) => join(dir, 'Sourdough/Conversations', name);
+
+	it('is a page for each day, word for word, in the time zone of the app', () => {
+		const t = talk([said('k-1', 'user', 'Why does it rise?', '2026-07-01T22:58:00Z'), said('k-2', 'assistant', '# Yeast\n\nWhat does it *eat*?', '2026-07-01T23:01:00Z'), said('k-3', 'user', 'Sugar', '2026-07-01T23:05:00Z', false)]);
+		expect(saveTopic(dir, t)).toEqual(['2026-07-01 Sourdough.md', '2026-07-02 Sourdough.md']);
+		expect(readFileSync(at('2026-07-01 Sourdough.md'), 'utf8')).toContain('\n\n## Me · 23:58\n%%said:k-1%%\n\nWhy does it rise?\n');
+		expect(readFileSync(at('2026-07-02 Sourdough.md'), 'utf8')).toMatch(/## Tutor · 00:01\n%%said:k-2%%\n\n# Yeast\n\nWhat does it \*eat\*\?\n\n## Me\n%%said:k-3%%\n\nSugar\n$/);
+		expect(readdirSync(join(dir, 'Sourdough/Conversations'))).toHaveLength(2);
+	});
+
+	it('only adds: a page keeps what its reader wrote, and loses nothing when the app does', () => {
+		const [a, b, c] = [said('k-1', 'user', 'One', '2026-07-01T10:00:00Z'), said('k-2', 'assistant', 'Two', '2026-07-01T10:01:00Z'), said('k-3', 'user', 'Three', '2026-07-01T10:02:00Z')];
+		const page = at('2026-07-01 Sourdough.md');
+		saveTopic(dir, talk([a]));
+		writeFileSync(page, `${readFileSync(page, 'utf8')}\nMy own remark.\n`);
+		expect(saveTopic(dir, talk([a, b]))).toEqual(['2026-07-01 Sourdough.md']);
+		expect(readFileSync(page, 'utf8')).toMatch(/One\n\nMy own remark\.\n\n## Tutor[\s\S]*Two\n$/);
+		const before = readFileSync(page, 'utf8');
+		expect(saveTopic(dir, talk([]))).toEqual([]);
+		// added to the file that is there, not put in its place, and what it ends with stays
+		writeFileSync(page, `${before}Unfinished   `);
+		const file = statSync(page).ino;
+		expect(saveTopic(dir, talk([a, b, said('k-4', 'user', 'Four', '2026-07-01T10:03:00Z')]))).toHaveLength(1);
+		expect(statSync(page).ino).toBe(file);
+		expect(readFileSync(page, 'utf8')).toBe(`${before}Unfinished   \n\n## Me · 11:03\n%%said:k-4%%\n\nFour\n`);
+		writeFileSync(page, before);
+		// already on a page with another name, so it is not written a second time
+		writeFileSync(at('Earlier.md'), '%%said:k-3%%\n\nThree\n');
+		expect(saveTopic(dir, talk([a, b, c]))).toEqual([]);
+		expect(readFileSync(page, 'utf8')).toBe(before);
+	});
+
+	it('goes nowhere but into the folder of a topic that is there', () => {
+		const t = talk([said('k-1', 'user', 'One', '2026-07-01T10:00:00Z')]);
+		expect(saveTopic(dir, { ...t, folder: 'Not made yet' })).toBeNull();
+		expect(() => saveTopic(dir, { ...t, folder: '../x' })).toThrow(/not a topic folder/);
+		mkdirSync(join(root, 'outside'));
+		symlinkSync(join(root, 'outside'), join(dir, 'Sourdough/Conversations'));
+		expect(() => saveTopic(dir, t)).toThrow(/is not a folder/);
+		expect(readdirSync(join(root, 'outside'))).toEqual([]);
+	});
+
+	it('takes what is settled: not a message that is on its way or may not have arrived', () => {
+		const row = (key: string, state: any, role: any = 'user') => db.insert(schema.learnMessage).values({ key, folder: 'Sourdough', role, body: key, state, at: key === 'k-done' ? 5 : null, createdAt: 9 }).run();
+		for (const s of ['done', 'stopped', 'sending', 'sent', 'failed', 'uncertain']) row(`k-${s}`, s);
+		db.insert(schema.learnTopic).values({ folder: 'Sourdough', title: 'Sourdough' }).onConflictDoNothing().run();
+		db.update(schema.learnTopic).set({ threadId: 'thread:1' }).run();
+		expect(asText('Sourdough')).toMatchObject({ title: 'Sourdough bread', messages: [{ key: 'k-done', at: 5, exact: true }, { key: 'k-stopped', at: 9, exact: false }] });
+	});
+});
+
 describe('when something is missing', () => {
 	it('Learn is off, and says nothing, until it is set up', () => {
 		Object.assign(env, { learnUrl: '', learnDir: '' });
@@ -658,11 +734,11 @@ describe('when something is missing', () => {
 	it('a missing folder, a file that cannot be read and a link out of it each give a sentence', async () => {
 		writeFileSync(join(dir, 'Sourdough/Progress.md'), '---\nskills: [\n---\n');
 		expect(listTopics()[0]).toMatchObject({ reached: null, problem: expect.stringMatching(/not valid YAML/) });
-		expect(view('Sourdough')).toMatchObject({ progress: null, notesHtml: expect.any(String), problem: expect.stringMatching(/not valid YAML/) });
+		expect(view('Sourdough')).toMatchObject({ progress: null, notes: [{ title: 'Notes' }], problem: expect.stringMatching(/not valid YAML/) });
 		writeFileSync(join(root, 'secret.md'), 'outside');
 		rmSync(join(dir, 'Sourdough/Notes.md'));
 		symlinkSync(join(root, 'secret.md'), join(dir, 'Sourdough/Notes.md'));
-		expect(view('Sourdough').notesHtml).toBeNull();
+		expect(view('Sourdough').notes).toEqual([]);
 		if (process.getuid?.() !== 0) {
 			chmodSync(join(dir, 'Sourdough/Progress.md'), 0);
 			expect(view('Sourdough').problem).toMatch(/Progress\.md cannot be read/);
@@ -699,6 +775,8 @@ describe('when something is missing', () => {
 	it('the api answers for a topic it has, and refuses a path', async () => {
 		const get = (q: string) => api({ url: new URL(`http://x/api/learn${q}`) } as any);
 		expect(await (await get('?topic=Sourdough')).json()).toMatchObject({ folder: 'Sourdough', notice: null });
+		expect(await (await get('?topic=Sourdough&as=text')).json()).toMatchObject({ folder: 'Sourdough', you: expect.any(String), messages: [] });
+		await expect(get('?topic=../Sourdough&as=text')).rejects.toMatchObject({ status: 404 });
 		expect(await (await get('')).json()).toMatchObject({ on: true, topics: [{ folder: 'Sourdough' }] });
 		await expect(get('?topic=../Sourdough')).rejects.toMatchObject({ status: 404 });
 		const post = (body: object) => postApi({ request: new Request('http://x', { method: 'POST', body: JSON.stringify(body) }) } as any);

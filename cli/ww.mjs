@@ -28,6 +28,7 @@ const HELP = `ww — Whetstone CLI
   ww models set FILE          Report them: a file holding T3 Code's orchestrator_capabilities answer.
   ww learn                    The topics in Learn.
   ww learn attach "TOPIC" THREAD   Give a topic, named by its folder, a thread that already exists in T3 Code.
+  ww learn save FOLDER        Add what was said since the last time to the pages in FOLDER/<topic>/Conversations.
 
 Config: WS_URL, WS_API_TOKEN (env or ${cfgPath}).`;
 
@@ -178,6 +179,21 @@ switch (cmd) {
 			if (!topic || !thread) (console.error('Usage: ww learn attach "TOPIC" THREAD'), process.exit(2));
 			const r = await api('POST', '/api/learn', { action: 'attach', topic, thread });
 			console.log(`${r.folder} now goes on in "${r.thread}". Messages copied: ${r.copied}.\n${URL_}/learn/${encodeURIComponent(r.folder)}`);
+		} else if (sub === 'save') {
+			if (!topic) (console.error('Usage: ww learn save FOLDER   (the learning folder on this machine)'), process.exit(2));
+			const { saveTopic } = await import('./learn/transcripts.mjs');
+			let failed = false;
+			// the list also fetches the answers that are being waited for
+			for (const t of (await api('GET', '/api/learn')).topics) {
+				try {
+					const pages = saveTopic(topic, await api('GET', `/api/learn?as=text&topic=${encodeURIComponent(t.folder)}`));
+					for (const p of pages ?? []) console.log(`Saved: ${p}`);
+				} catch (e) {
+					failed = true;
+					console.error(`${t.folder}: ${e.message}`);
+				}
+			}
+			if (failed) process.exit(1);
 		} else {
 			const r = await api('GET', '/api/learn');
 			for (const p of [r.on ? '' : 'Learn is not set up.', r.problem, r.blocked]) if (p) console.error(p);
