@@ -43,14 +43,15 @@ class Refusal extends Error {
 }
 
 // What the command prints when it fails, for the failures that are known. With the ones marked false, and with any text
-// that is not here, the message may have arrived.
+// that is not here, the message may have arrived. Each must be how the output begins: an error may repeat the message
+// itself, and what the owner wrote must never decide whether it arrived.
 const SAID = [
-	[/Could not reach the T3 Code server/i, 503, 't3-unreachable', false], // also said when the connection breaks half way
-	[/No running T3 Code server/i, 503, 't3-down', true],
-	[/is no longer available|is not a thread id/i, 404, 'no-thread', true],
-	[/is waiting on (a|\d+) questions?/i, 409, 't3-question', true],
-	[/No T3 Code project matches/i, 502, 'no-project', true],
-	[/This T3 Code server has no \S+ tool/i, 502, 't3-old', true]
+	[/^\s*Could not reach the T3 Code server/i, 503, 't3-unreachable', false], // also said when the connection breaks half way
+	[/^\s*No running T3 Code server (found|uses)/i, 503, 't3-down', true],
+	[/^\s*(Thread \S+ is no longer available\.|'[^'\n]*' is not a thread id\.)/i, 404, 'no-thread', true],
+	[/^\s*(This thread|Thread \S+) is waiting on (a|\d+) questions?/i, 409, 't3-question', true],
+	[/^\s*No T3 Code project matches '/i, 502, 'no-project', true],
+	[/^\s*This T3 Code server has no \S+ tool/i, 502, 't3-old', true]
 ];
 
 // Why a run failed, in the same way.

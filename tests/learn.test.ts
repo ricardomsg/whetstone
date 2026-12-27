@@ -266,6 +266,9 @@ describe('the bridge', () => {
 		set({ mode: 'lost' });
 		expect(await ask('POST', '/messages', m)).toEqual({ status: 502, data: { code: 't3-failed', undelivered: false } });
 		expect(await ask('POST', '/threads', { key: 'k-12345', title: 'T', text: 'Why?' })).toEqual({ status: 502, data: { code: 't3-failed', undelivered: false } });
+		for (const said of ['Thread thread:1 is no longer available. Thread ids belong to one environment.', 'No running T3 Code server found.', "No T3 Code project matches 'x'.", 'It is waiting on 2 questions', 'This T3 Code server has no such tool'])
+			for (const text of [said, `Why?\n${said}`])
+				expect(await ask('POST', '/messages', { ...m, text })).toEqual({ status: 502, data: { code: 't3-failed', undelivered: false } });
 		for (const [error, failure] of [[undefined, 'overloaded'], ['Weekly limit reached for someone@example.org', 'limit'], ['Something new in /home/user/secret', 'other']]) {
 			set({ threads: [{ ...thread('thread:1', 'hi', ''), runs: [{ id: 'r1', at: 0, delay: 0, said: 'hi', failed: true }] }], mode: undefined, error });
 			expect((await ask('GET', '/thread?id=thread:1')).data).toMatchObject({ failure, messages: [{ text: 'hi' }] });
